@@ -8,6 +8,9 @@ These came up while handling review cards from a Discord chat session, alongside
   - Correct order: put the full instructions in `comment`, run `request-changes` while the worker is still alive (it reports "routed to coder-bot"), and only then kill any duplicate review worker.
 - Every rejection reason starts with `[round N/3]`.
 
+## Sending a blocked card to review after a user override
+- A coder that blocked on a missed gate leaves the card `blocked`, and `request-review` refuses it ("not in running/ready"). Once the user accepts the miss: comment `사용자 결정(override): <criterion, numbers, choice>` first (the review run reads it and records "미달, 사용자 결정" instead of rejecting), check no worker is alive, then run `unblock <id> && request-review <id> --reviewer reviewer-bot --summary "..."` in one command — between the two the card is `ready` and the dispatcher can hand it back to the coder. Confirm with `show` (`status: review`, `assignee: reviewer-bot`) and `runs`.
+
 ## Reassigning
 - `assign` refuses while a worker holds the claim ("currently running (claimed)"). Kill the duplicate worker first (`ps -axo pid,command | grep "[w]ork kanban task <id>"`) or wait, then assign.
 - `unblock` works only on `blocked` or `scheduled` cards.
@@ -23,6 +26,7 @@ These came up while handling review cards from a Discord chat session, alongside
 
 - **After a reviewer run completes a card, check the follow-up cards it created.** A review run can split off the unfinished part into a new card created `blocked` with an initial-status reason such as "waiting for the box to come back". Nothing will release it, even when the condition already holds. Run `kanban list` for new ids, `show` each one, and check its blocking condition yourself (e.g. ssh reachable, GPU free). If the condition already holds, `unblock` it with the measured facts, subscribe it with `wake`, and confirm that a worker spawned. The user's pre-approval (e.g. "train if PASS") carries over to that card, so say so in the reason.
 - **A decision you make in chat about a card under review does not bind the reviewer run that already holds it.** That run can decide the opposite on its own and spawn a follow-up card for it, e.g. "copy the dataset" when the chat said "hold". Before you announce a hold or a close, `kanban show` the card for an active run. If one is active, post the decision as a comment that says "complete only; create no follow-up card". If a contradicting card already exists and has run, tell the user plainly that the two decisions conflict. Then re-weigh the original decision on its merits, because the artefact now exists. Ask the user to choose; do not silently delete or adopt it.
+- **A finding you comment from chat onto a card with a live review run can land after the verdict** — the run may complete in the same minute without reading it. After posting, `kanban show` the card: if it already reads `done` and the event log shows `completed` at or before your comment, move the finding as a numbered amendment comment onto the next card in the chain ("this comment overrides the body's out-of-scope list", with a numeric gate per item), and note the move on the finished card. Do not reopen the approved card for a non-blocking finding.
 - **Do not let a review run's "this decision belongs to the user" re-open something the user already decided.** If the chat holds a conditional instruction that covers the outcome ("train if it passes, stop if not"), proceed under it, and say in the reply that it was pre-decided.
 
 ## Reviewer run vs chat session on the same card

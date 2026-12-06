@@ -1,5 +1,18 @@
 # Kanban review loop — making the handoff actually route
 
+## Contents
+
+- The reviewer field defaults to nobody
+- Verify routing from the DB, never by asking the bot
+- Absence of review events is itself a finding
+- Loop instructions live in the task body
+- Bound the loop: severity levels + round cap
+- Scale modes — not every ask needs the full pipeline
+- Decision authority — the pipeline reports, the user decides
+- Per-task model pins apply to every run, including review
+- Recurring-defect checklist in the project AGENTS.md
+- Report honestly when the numbers are bad
+
 ## The reviewer field defaults to nobody
 
 `request-review` takes `--reviewer` as an OPTIONAL argument. Omit it and no reassignment

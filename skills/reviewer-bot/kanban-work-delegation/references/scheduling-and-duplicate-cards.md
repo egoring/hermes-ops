@@ -1,12 +1,20 @@
 # Scheduling waits and avoiding duplicate cards
 
-## SCHEDULED_UNTIL must use hour 00-23
-- `kanban_wake.py` parses the value with `datetime.fromisoformat`. `T24:00:00` raises an error, and the card is reported as a format error and **never wakes**.
+## SCHEDULED_UNTIL must be an absolute ISO time with hour 00-23
+- `kanban_wake.py` parses the value with `datetime.fromisoformat`. `T24:00:00` raises an error, and the card is reported as a format error and **never wakes**. A relative value (`+30min`, `in 1h`) fails the same way, silently, and the card sits parked for hours.
+- When you steer a card to "wait for X, then act", write the exact wake time in your comment (`SCHEDULED_UNTIL=2026-11-19T01:30:00+09:00` or `...Z`), not "+30 min". Workers copy the shape they are given. This also covers retry rules in card bodies ("session limit → +1h", "still running → +30분"). Phrase them as "SCHEDULED_UNTIL = now (`date -u`) + 1h, written as absolute ISO". A relative retry rule in a body produced a `+30min` reason that parked the card for hours.
+- In every status sweep, list the `scheduled` cards and read each one's last reason. A card parked with a bad format looks exactly like a card that is waiting correctly.
+- After the card parks, read its last `scheduled` event reason (`hermes kanban show <id> | grep 'scheduled {'`). If the value is not absolute ISO, unblock it at once (no live worker) with a comment giving the corrected format.
 - After a worker schedules a card, run `python ~/.hermes/scripts/kanban_wake.py --dry-run` to confirm the value parses.
 - You cannot re-schedule a card that is already `scheduled` (`hermes kanban schedule` returns "cannot schedule"). To fix it:
   1. Comment with the correct format, e.g. `2026-11-09T00:30:00+09:00`.
   2. `unblock` the card (only when no worker is running).
   3. The next worker queries the status once and re-schedules with the corrected time.
+
+## Chained cards waiting on one external job
+- When the job a chain waits on finishes before the cards' `SCHEDULED_UNTIL`, wake every waiting card now: confirm no live worker (`runs <id>` last run not running), comment why, then `unblock`. Each card re-checks the job state itself, so an early wake is safe, and waiting for the parked time wastes hours of GPU queue.
+- Set the wake for a remote job at its earliest plausible finish, not at estimate + margin. The first time you saw it RUNNING only bounds its start from above: the job may have left the queue hours before. So the run can finish well before "first RUNNING + estimated duration". When the user says the job looks done, or any status sweep touches the thread, run `platform-cli kernels status <slug>` first. If it is COMPLETE, wake the card at once (comment + `unblock`). In the comment, restate the card's own post-run checks: COMPLETE does not mean training succeeded, so it reads the metrics/launcher logs. Also give the pre-approved next step, so the worker does not stop at "결정 필요".
+- Before arming GPU pushes for a fixed time, list every cron and scheduled card that pushes on the same the remote platform account in that window, including other projects' one-shot jobs. A second concurrent GPU session can be refused, and the weekly quota is shared. Make sure the card body treats a session-limit refusal as "retry later, not counted", and state the combined quota estimate.
 
 ## Holding a card the user paused ("the GPU is busy, I'll tell you")
 - When the user pauses a card whose worker already parked it with a `SCHEDULED_UNTIL=` retry, the auto-wake will still fire it. Re-park it without the marker. `schedule` refuses an already-`scheduled` card, so run both steps in one shell command while no worker is live: `hermes kanban --board <b> unblock <id> && hermes kanban --board <b> schedule <id> "<user hold reason, no SCHEDULED_UNTIL>"`. Run separately, the card sits in `ready` long enough for the dispatcher to claim it and push.

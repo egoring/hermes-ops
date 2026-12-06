@@ -31,6 +31,7 @@ Depth for the Recovery section of SKILL.md. Each item: the rule, then why.
   - Afterwards confirm the installed file with md5 and a section-level diff.
   - If the user already wrote their own version, build a merged preview that keeps their
     edits (for example a header line they added) instead of overwriting it.
+- **Your own verification in a headless reviewer run.** `execute_code` and `bash -c`/`sh -c` are refused outright. To dry-run a card's acceptance command, `grep` the exact line out of the body draft into a scratch `.sh`, `sed` the `cd` path to a scratch copy for the positive case, and run it with `sh <file>`.
 - **`pip install`.** The security scan's threat-intel lookup times out, and nobody can
   approve the install.
   - Do not route around the scan with conda, other indexes or vendored wheels.
@@ -108,6 +109,7 @@ waiting on a resource, not asking for a decision.
   confirmed in the submission list, report it to the user, move the plan file to `_disabled`,
   remove the cron, and check that a result-watch cron is scheduled for the new ref (re-arm it
   if not).
+- **"Delete the crons we don't use":** read every profile's `cron/jobs.json` in one script (id, name, schedule, enabled, next/last run, repeat completed/times, deliver). Remove only your own profile's jobs that are disabled or one-shots whose repeat count is used up. Keep live watchers and future one-shots. List other profiles' jobs as untouched, with any that will expire by themselves. Re-read the list after removal. Use the same sweep to look for collisions: two projects' GPU pushes minutes apart at a quota reset on the same account make the second push hit the session cap. Flag it, and check that the second card's retry rule covers it.
 - When you finish with a one-shot release cron, remove it, or pause it if it can be re-armed.
   To re-arm a release cron for a new phase of the same card, switch it to a new flag name and
   seed its seen-line state to the current log length, so old lines do not fire it.
@@ -135,6 +137,11 @@ user's data to keep a bad plan running.
   halting work.
 - `reclaim` right before `block`, or a short `unblock`/`block` cycle, trips the loop
   detector and dumps the card into `triage`.
+- **Give each user-approved retry of a remote job its own card.** A push → fail → fix →
+  "wait for re-approval" cycle blocks the same card once per attempt, and the second or third
+  approval-wait block reaches the failure limit and routes a healthy card to `triage`. Write
+  the attempt number into the title (v2, v3) and link the new card to the old one; keep the
+  old card for its outputs only.
 - **`triage` has no way back.** `promote` rejects it ("promote only applies to 'todo' or
   'blocked'"). `unblock` rejects it ("not blocked/scheduled"). `complete` rejects it
   ("unknown id or terminal state"). The only exit is `hermes kanban archive <id>`. When the
@@ -192,6 +199,14 @@ Verify with `notify-list` (new id on every open card) and `cron list` (Deliver l
 
 ## Recovery rules (moved from SKILL.md)
 
+- **"The host rebooted or powered off, is anything affected?"**
+  - Run `uptime` to get the boot time.
+  - Check every board for cards in `running` or claimed with a `worker_pid`. A card whose last event (`scheduled`, `review_requested`, `done`) predates the boot lost nothing.
+  - Re-read each `scheduled` card's reason and confirm the wake cron's `last_run_at` after boot is `ok`.
+  - Run `hermes cron list` and confirm each job has a next run.
+  - Look for `.git/index.lock` in each repo and check `git log`.
+  - Remote jobs (remote jobs, pending submissions) are unaffected. Confirm them with one status call.
+  - Report per item. Work that was idle at boot needs no action.
 - **"The quota ran out mid-work, is anything broken?" — audit four things, then the live service.**
   (1) `runs <id>` for every active card. A `rate_limited (quota wall)` row means the run was requeued without counting a failure, so the review round counter did not move. (2) The current run's latest heartbeat time in `show --json` events. (3) `git status --short` and `git log` for half-written files or a missing handoff commit. (4) Card comments for a partial verdict from an aborted review. Then check any service that bills the same subscription (a bot on a CLI token) with one real call. Report each item as found or not found, and flag the shared-quota risk for the next critical window.
 - **A `crashed` run is not proof that the worker is dead.** Before you report a crash or
@@ -203,6 +218,8 @@ Verify with `notify-list` (new id on every open card) and `cron list` (Deliver l
   first. If the newest row is `(running)` and started after your `unblock`, the
   notification is about the old run. Answer in one line (old run, already fixed, current
   run live since HH:MM) and change nothing.
+- **A gateway restart kills every live worker at once.** Signatures: `Kanban owner silent for Ns: Gateway starting`, `owner admission settled interrupted`, `managed_worker_failed`, plus `owner_unavailable` lines in errors.log at the same minute. The dispatcher re-dispatches each card (new run, new pid) and one crash notice per card arrives, often after the retry is already running. Per card: `runs <id>` (newest row `(running)` after the crash → change nothing), confirm the committed work survived (`git log`), and comment the new run to continue from the dead run's uncommitted files (`git status`) instead of rebuilding. A killed review run loses only the review; the coder's commit stands.
+- **After a network or host outage, stale crash notices arrive in a burst, days late.** Each one looks like a new failure. Before answering, read `runs <id>`: if the crash time predates the outage end and the card is now blocked with no `worker_pid`, answer in one line (crash time, current state, when it resumes) and change nothing. Answer the first one fully instead: sweep every card that had an overnight wake, since they usually all died together and nobody was woken, then check the remote jobs those cards were watching (a queued remote job may have finished meanwhile).
 - **"뭐가 block 상태야?" — list every blocked card with a reason class, not only the one you are tracking.** Run `kanban list --json` filtered to blocked/scheduled/triage. For each card, read the last `blocked {reason}` event and put it in one of three classes: normal wait (a remote or GPU run is in progress, with its ETA), user action needed (give the exact step, e.g. a licence page URL), or stale. For a stale card (days old), re-check its preconditions against the current files, such as a pinned md5 or whether the edit already landed. Then recommend archive or re-scope rather than unblock, because an old body resumed as written stops at once or edits the wrong state.
 - **Headless workers cannot pass approvals.** Force pushes, protected files such as
   `AGENTS.md`, `pip install`, and container lifecycle commands (`docker compose restart|up`

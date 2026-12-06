@@ -1,0 +1,239 @@
+# Skills across the fleet: install, share, measure, split
+
+Moved verbatim from SKILL.md. Read when installing/sharing skills, measuring or fixing skill usage by bots, splitting a skill at the size limit, or answering "do the bots use plugins?".
+
+## Contents
+
+- Installing a third-party skill into both runtimes
+- Sharing skills across profiles
+- Making skill usage visible in answers
+- Bot skills at the size limit
+- "Do the bots use plugins?"
+
+## Installing a third-party skill into both runtimes
+
+Hermes and Claude Code read different directories (`~/.hermes/skills/` vs `~/.claude/skills/`);
+installing to one leaves the other without it. Hermes additionally enforces a **60-char cap on
+the frontmatter `description`** — upstream skills written for Claude often carry a paragraph
+there and are rejected outright. Trim the copy's description to a short trigger sentence and
+move the original text into the body as a comment, so the activation criteria are not lost.
+
+After installing into Hermes, confirm it registered with `skills_list` rather than trusting the
+file copy — a frontmatter the loader rejects leaves the files on disk but the skill absent.
+
+Bringing Claude Code plugin content into Hermes ("claude code 안에 있는거 넣어줘"):
+1. Inventory every plugin — local (`installed_plugins.json` → `installPath`) AND account-synced
+   (`~/.claude/plugins/synced/<bucket>/<plugin>`) — counting skills, commands, agents, hooks,
+   MCP servers. Only `skills/*/SKILL.md` transfers; commands/agents/hooks are Claude Code formats,
+   and hook-driven plugins (memory, context compressors) don't run in Hermes. Most MCP servers
+   need SaaS accounts — skip unless asked.
+2. Propose a subset tied to the user's work (typically engineering + data skills), dropping
+   ones that duplicate an existing Hermes skill; never import everything (~200 skills = index
+   tokens every turn). Ask once with the list.
+3. Check name clashes across default, every bot folder, and shared-skills before copying.
+4. Copy (not link — plugin updates rewrite the cache) to `~/.hermes/skills/claude-plugins/<name>`,
+   rewrite `description` to ≤60 chars with a "Use when …" trigger, keep the original as an HTML
+   comment, and add a one-line note where the body uses `~~category` connector placeholders
+   ("use the matching Hermes skill/CLI"). Claude-only frontmatter keys (`user-invocable`,
+   `allowed-tools`) are ignored by Hermes — leave them.
+5. `hermes curator pin <name>` each (unmanaged local skills accept it), link the bot-relevant
+   subset into `shared-skills`, then verify per bot as in Sharing skills across profiles.
+Tell the user the copies don't follow plugin updates.
+
+## Sharing skills across profiles
+
+A skill installed in the default profile is invisible to bot profiles. Don't copy it per
+profile (copies drift, and the curator edits each separately) and don't point bots at the whole
+`~/.hermes/skills` (unrelated skills such as jailbreak/creative/device ones enter every bot's
+prompt, ~1k extra tokens of skill index per turn). Share a curated subset:
+
+1. List default-only skills (from the dashboard reader or a per-profile `SKILL.md` name diff) and
+   propose a subset by function (dev/github, data/ML, docs, kanban ops) for the user to confirm.
+2. `mkdir ~/.hermes/shared-skills` and symlink each chosen skill dir, keeping its category path:
+   `ln -s ~/.hermes/skills/<cat>/<name> ~/.hermes/shared-skills/<cat>/<name>`. Add a README
+   (purpose, add/remove commands, precedence).
+3. Back up each bot `config.yaml`, confirm it has no `skills:` key, then append
+   `skills:\n  external_dirs:\n    - ~/.hermes/shared-skills`. The loader follows symlinked dirs.
+4. Verify per bot: `COLUMNS=250 hermes -p <bot> skills list | grep -c external` (without
+   `COLUMNS` the table truncates long names and a name diff reports false misses). Skills with
+   `environments: [kanban]` in frontmatter only appear inside kanban runs — check them with
+   `HERMES_KANBAN_TASK=t_test` set before calling them missing. Then one-shot a bot to
+   `skill_view` a shared skill and confirm the tool result `success: true`.
+
+Tell the user: the bot's own skill of the same name wins; links mean a bot's auto-edit of a
+shared skill rewrites the default original; open threads keep their old skill list (new
+threads see it); any dashboard "installed" column built from profile folders needs a shared
+marker (see `references/dashboard-service.md` → Skills page).
+
+## Making skill usage visible in answers
+
+When the user wants to know which skills actually fire, add the requirement to the instruction
+layer (`SOUL.md` per profile, `~/.claude/CLAUDE.md` for Claude Code) rather than wiring tool
+hooks — every runtime honors it and there is no plumbing to maintain. Require a one-line marker
+at the top of the answer naming the loaded skills, and state explicitly that **nothing is printed
+when no skill was used**; without that clause every reply grows a "none" line and the signal is
+lost in noise.
+
+Recommending skills per question ("질문마다 스킬 추천") is the opposite direction and does need
+plumbing: a `pre_llm_call` shell hook picks candidates and its injected text tells the model to
+load a fitting one before answering (`💡 추천 스킬:` only for related-but-unneeded ones). Recipe,
+consent registration for headless gateways, human-turn scoping (kanban notices, first turn vs
+mid-thread), precision rules and the eval/replay script in `references/shell-hooks.md`.
+
+Judge such a hook on real Discord traffic, not hand-picked questions — replaying a week of logged
+turns is what exposed its noise. The injected context is ephemeral (not stored in `messages`),
+so measure effect as "candidate skill was `skill_view`ed in that turn", not by searching stored
+text.
+
+"Bots skip installed skills" — diagnose in this order before changing anything:
+0. Split the surface first: kanban runs vs chat turns. The recommend hook skips kanban workers by
+   design (`grep -c 'skip platform=kanban' ~/.hermes/logs/skill_recommend.log`), so a low kanban
+   load rate next to a high synthetic/chat rate usually means "no recommendation ever reached the
+   worker", not model judgment. Also check the implementer has the skills that actually get used —
+   reviewers' loads are mostly project skills, which implementer profiles often lack — and that the
+   SOUL load-first table has a row for the bot's main task type (an implementer table without an
+   "implementation" row matches almost none of its cards). Remedy design: `references/fleet-design-doc.md`
+   → Skill routing.
+0b. Check the recommend hook's index source is reachable before judging recommendations:
+   `curl -s -m 3 -o /dev/null -w '%{http_code}' "$SKILL_INDEX_URL"` (default
+   `http://127.0.0.1:3300/api/skills-index`, served through the dashboard's launchd port-forward).
+   The hook fails open to its cache, so a truly dead index silently freezes new skills/synonyms
+   out of recommendations with no error anywhere. Before calling it dead, retry with `-m 15` on
+   `/api/health` too, check the port-forward pid still LISTENs (`lsof -nP -p <pid> -iTCP`) and
+   that `~/.hermes/cache/skill_index.json` mtime is recent (the hook refreshes it every ~15 min) —
+   a single short-timeout `000` is often transient, and reporting an outage from it is a false
+   alarm.
+1. Measure per human turn: was a relevant skill loaded in that turn OR earlier in the session.
+   Most "skipped" turns are follow-ups with no relevant skill, and a skill loaded once stays in
+   context, so a raw per-turn load rate (often ~6%) badly understates use.
+2. Does that bot actually have the skill (`COLUMNS=250 hermes -p <bot> skills list`)? Design/
+   methodology skills often live only in default — share them.
+3. Is its category demoted to `[names only]`? That happens only under
+   `agent.coding_context: focus`; under the default `auto` it is not the cause.
+4. Model judgment: generic methodology skills (testing-strategy, analyze, architecture,
+   code-review) get skipped as "already known" despite the MUST-load prompt, while project/
+   procedure skills load fine. Fix with a SOUL section `## 스킬 먼저 로드`: a task-type → skill
+   table, only two allowed skips (not in your list; already loaded and still in context), "don't
+   just show 💡 — load it", and "this does not change role rules". Pair it with hook text saying
+   "load first". An always-present index beats relying on the model's description-based choice.
+Verify interactively (pty path below) with the previously missed question types plus a
+near-miss negative (an off-topic question must load nothing, 0 tool calls). For a number that
+holds up, run a trigger eval: ~20 prompts (half should-load incl. paraphrases that never name the
+domain, half near-misses sharing its words), each 3×, target ≥80% loaded / ≤20% false loads —
+three single runs are anecdote. Harness that works (`~/.hermes/hooks/skill_trigger_eval.py`):
+`script -q /dev/null timeout 100 hermes -p <bot> chat -t skills -q "<q>"` per run, parse
+`📚 Skill <name>` from the ANSI-stripped output, thread pool of ≤5 (bots share the provider login
+with live Discord traffic). `-t skills` only: no file/terminal side effects, and the load decision
+happens in the first seconds, so don't wait for the full answer. Run it as a background job with
+notify (~40 min for 2 bots × 20 × 3). These local runs land in the bot's `state.db` as
+`source='local'` sessions — every usage metric (monitor scripts, dashboards) must filter
+`sessions.source='discord'` or the eval inflates it. When the eval is done, hide those sessions
+from listings/dashboards (soft archive, recoverable): `hermes -p <bot> sessions archive --source
+local --after "<eval start>" --before "<eval end>" --dry-run` → check every listed title is a
+test prompt → rerun with `--yes`; sessions still marked open need `--include-open`. Any script
+that pipes test messages through the recommend hook must set `SKILL_RECOMMEND_NOLOG=1` (see
+`references/shell-hooks.md`), or its runs land in the hook log as real `platform=discord` turns.
+Read each miss before concluding: a final-check or quick-task bot that declines an out-of-role
+request and hands it off (showing only `💡`) is behaving correctly, so score bots on questions
+inside their role. Also count `🧩` labels with no `skill_view` in that session — a fabricated label
+defeats the marker; when a SOUL rule does not stop it, add the answer-side guard plugin
+(`references/shell-hooks.md`) and offer moving that bot to a stronger model (the user's call: cost).
+
+Discord is the claim the user cares about; CLI tests only prove the mechanism. Report the two
+separately: "applied" (files, hook log `platform=discord`, `prompt-size --platform discord`) vs
+"observed in a real Discord turn" (a `skill_view` in a `source='discord'` session that started
+after the change, or the new SOUL phrase in that thread's stored prompt via the system_prompts
+hash join below). Open threads only pick up SOUL edits if a compaction rebuilt their prompt
+(`Compaction rebuilt a drifted system prompt` in the profile's `agent.log`) — check the stored
+prompt rather than assuming either way. Bot-authored messages are ignored by default
+(`allow_bots`), so a real Discord test needs the user to post: hand them a table (bot, paste-ready
+message, expected `🧩` line, what it proves) and say each goes as a separate NEW channel message.
+Write each mention as the bot's Discord APP name (e.g. `@hermes_sonnet5`), not the profile name —
+the user picks from autocomplete, and app names can still carry an old model name after a model
+switch (only the user can rename the app in the developer portal; suggest it). Before judging
+results, confirm which profile received each test (`sessions.origin_json` → `profile`,
+`parent_chat_id` for the channel); a misrouted mention looks like a feature failure.
+Cover: every bot not yet observed in Discord (one should-load question each), a question that
+forces a split skill to open a `references/` file, a "where would you record a new lesson in
+<skill> — location only, don't write" probe for the SOUL write rule, one off-topic message, and
+one mid-thread follow-up containing a trigger word (must load nothing). Keep test messages
+side-effect free: a "write a README/초안" prompt makes some bots save a real file into their cwd —
+add "본문으로만, 파일은 만들지 마" or "위치만, 쓰지 마", and after the run `find <bot cwd> -newermt
+"<test start>" -type f -not -path '*/.git/*'`, moving leftovers to `~/.Trash`. Afterwards verify from
+`state.db` (`skill_view` incl. `file_path`) and the hook log, not from the Discord text. New SOUL rules reach new
+threads; long open threads keep their stored prompt until compaction.
+(분할 후 주: 위의 "system_prompts hash join below" 절차는 `verifying-bot-rules.md`에 있다.)
+
+The user wants this hook ON for every profile; it measurably turns a skipped skill into a loaded one
+(same interactive question: no `skill_view` without it, `code-review` + `github-code-review`
+loaded with it). When bots under-load skills, check the hook is registered before anything else.
+After adding or importing skills, run the hook's `--explain` with a few domain questions for
+the new skills — Korean queries often miss them until synonyms are added. The `🧩 스킬:` usage
+marker stays. Removing any injection hook: delete the `hooks:` block
+from every profile `config.yaml` (backup first), `hermes -p <p> hooks revoke "<command>"`, wait
+~30 s, confirm the hook log stops. Threads whose history already holds injected blocks or the
+model's reactions to them keep imitating them — find them with a `state.db` query on a
+distinctive phrase of the block and recommend `/new` for those threads only.
+
+## Bot skills at the size limit
+
+`skill_manage` refuses any skill file over 100,000 chars — SKILL.md AND each `references/` file
+(same check on `write_file`). A bot that hits it trims the file to just under the cap, so every
+later patch fails again — visible only as `Tool skill_manage returned error … limit: 100,000`
+WARNINGs in that profile's `errors.log`. Hermes' linter already warns at ~24k (`skill_view` loads
+the whole body and it stays in context all session). Sweep all bots and include reference files,
+not just the skill that errored — several sit at the cap together. `find -size` and
+`prompt-size`'s `skill_md_bytes` count bytes (Korean ≈3 bytes/char), so use them only as a
+prefilter and decide on `wc -m`:
+`find ~/.hermes/profiles/*/skills \( -name SKILL.md -o -path '*/references/*.md' \) -not -path '*/.archive/*' -size +80k -exec wc -m {} + | sort -rn`
+A reference file already near the cap is split sideways: keep its name for the first part (old
+pointers keep working), move whole `## ` sections to sibling topic files, add a note at its top
+naming them, and list each sibling in SKILL.md's References with its own "read when".
+
+Split (bot-owned skills need the user's OK):
+1. Back up each dir: `COPYFILE_DISABLE=1 tar -C <category dir> -czf
+   ~/.hermes/backups/<ts>_skill_split/<name>.tgz <name>` — without the env var macOS adds `._*`
+   AppleDouble members that break any later diff or check.
+2. Target shape: SKILL.md ≤20k (the user's record rule, written as one line at the top of the
+   split skill) with always-on rules first (role boundaries, approval/submission
+   gates, current-state facts — after compaction only the start may survive), a short step
+   overview, then `## References` listing every file with a "read when …" condition. Detail moves
+   verbatim into topical `references/` (extend an existing topic file before creating one), one
+   level deep, `## Contents` atop reference files over 100 lines, frontmatter byte-identical.
+   When the skill records a rule the project later relaxed (a ban with a newer exception track in
+   AGENTS.md), the SKILL.md summary must restate the exception's conditions from AGENTS.md (scope,
+   licence/approval gates, who decides) — "the recorded exception is X" alone reads as permission —
+   and the old ban, kept verbatim for the checker, gets a one-line scope note above it.
+3. Gate: `python3 scripts/skill_split_check.py <profile> <name> <backup dir>` must print PASS —
+   every non-empty original line (old SKILL.md + old references) still present, size, frontmatter,
+   every reference linked. Run it on the untouched skill first to prove it reports 0 missing.
+   Two checker copies exist with different argv (`scripts/skill_split_check.py <profile> <name>
+   <backup>` here; `~/.hermes/scripts/skill_split_check.py <name> --profile <p> --backup <dir>` in
+   the runbook) — read each one's argv handling and run both. This copy reads the original
+   `templates/` files but searches only SKILL.md + references for them, so a skill with
+   `templates/` reports those lines missing even before the split: confirm with `cmp` on each
+   template against the backup and re-run against a backup copy without `templates/`.
+   A moved "see below/above" line keeps its original text; add a separate `(분할 후 주: …는
+   `<file>`에 있다.)` line after the paragraph — editing the original line fails the checker.
+4. Each skill needs a full read, so give one skill per subagent in parallel with the rules
+   above, the checker command, and "the bot is live: re-check SKILL.md mtime before the final
+   write and merge". Re-run the checker yourself on every result — children self-report.
+5. Verify loading through Hermes itself, not just the files: with
+   `HERMES_HOME=~/.hermes/profiles/<bot>` and the Hermes venv, call
+   `tools.skills_tool.skill_view(name)` and `skill_view(name, file_path='references/<x>.md')` and
+   check `success` + content length for every split skill.
+6. Cause is bots appending incident narration to skills, so prevent the repeat with a SOUL
+   section `## 스킬에 기록할 때` in every bot: lessons only (rule + one-clause why; no dates, card/
+   PR numbers, narration); check `wc -m` before a patch and, past 20,000 chars, add nothing to the
+   SKILL.md body — append to the matching `references/<topic>.md` via `skill_manage` with
+   `file_path` (new topic file if none fits) and add one router line only if it is not listed;
+   on the 100k error, move content to references instead of trimming to fit.
+
+## "Do the bots use plugins?"
+
+Discord bots run Hermes, so Claude Code plugins (`claude plugin list`) never apply to them —
+say so first. For Hermes: `hermes -p <bot> plugins list` (Source column: `bundled` vs
+user-installed), and actual use = counts of plugin-provided tool names (`browser_*`,
+`web_search`/`web_extract`, `vision_analyze`, `image_*`, `memory`) in that bot's
+`messages.tool_calls` over 30 days (read-only `state.db`). Report a per-bot table: total tool
+calls vs plugin-backed calls.

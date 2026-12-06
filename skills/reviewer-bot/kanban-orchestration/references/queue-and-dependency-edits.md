@@ -8,6 +8,17 @@ Use when a card must be inserted, reordered, held, or re-scoped while other card
 3. Check the result: `for t in ...; do hermes kanban show $t | grep -m1 parents; done`. A child goes from ready to todo when it is linked, which is expected. The claim re-checks parents, so it will not start early.
 4. Tell the user the whole queue order in one line (host: A → B → C).
 
+## A new request extends a card that is running right now
+- Do not widen the running card's scope (no state changes from Discord while a worker is live, and a mid-run scope comment may not reach it). Write the extension as its own spec card and create the coder card with **two parents**: `create ... --parent <spec card> --parent <in-flight card>` (`--parent` is repeatable). It waits in `todo` until the in-flight card is approved, then starts on the approved artifacts.
+- In its body, say which files it inherits from the parent and have it verify them against the parent's MANIFEST before changing anything.
+- Confirm with `kanban show <id>`: `status: todo`, `parents:` lists both.
+
+## Do not edit a file a running card measures against
+- A running card's gate can count something in a shared doc (e.g. coverage = number of bullets in the screens spec). Adding one bullet there mid-run silently moves its denominator. Put the new content in another doc (or the next version's changelog) and apply it after the card finishes. If you already edited it, restore it byte-identical (compare sha256 with the archived copy) and comment on the card the time window and "re-run the gate, the denominator stays N".
+
+## A review run spawned a follow-up on the same paths as your new card
+- Review runs create their own follow-up cards (`children:` / new `todo` rows in `kanban list`). Before you dispatch a card, list the board's non-done cards and check which ones edit the same paths or regenerate the same outputs (e.g. both rewrite `tools/migrate/out/`). Serialise them with `hermes kanban link <their_card> <your_card>` (add a parent to an existing card; `create` only sets parents at birth) and comment why on your card. Two cards regenerating one output directory in parallel leave a mixed result that neither review can reproduce.
+
 ## A review run asks for work that a follow-up card also does
 - The review BLOCK wins, and the implementer does it on the original card. Do not let both cards do it.
 - Comment on the follow-up card. Drop that step, give the artifact path the original card actually wrote (check `ls` after the fix lands; the path often differs from what the spec guessed), and say how to verify it (md5 list, repro assert json).

@@ -19,6 +19,17 @@ An explicit event-triggered request ("submit X as soon as the pending one finish
 **A decision that conflicts with a source you flagged stays open until the user names the governing source.** When his answer matches one of two conflicting official statements (a mail vs the main page), ask which one rules before you push the value into cards, docs or skill notes. If he says he has asked a third party ("문의 남겼으니 냅두고"), mark the item "unconfirmed" everywhere: post a correction comment on every card you already instructed, and keep the safe default (run longer, do not rewrite dates). Do not apply your own recommendation to it.
 When he later confirms the value, ask first whether he means the exact boundary ("11/1 24:00 = 11/2 00:00?"). Then resolve it everywhere in the same turn. Send a doc card for the rest, carrying the exact replacement lines and a grep criterion: no "unconfirmed" or old date left. Keep the protected-file line off the headless card; apply it yourself only after his approval. Also update any operational constant tied to it (an alert window) and your skill notes. Keep a safety margin past the confirmed end for uptime.
 
+**Resolve a terse numbered reply ("2,3번으로 진행") against every list the user just saw, not only your own last reply.** Workers and dispatched reviews tag him directly with their own numbered options, such as "1 stop / 2 override the gate / 3 change the design". Before acting, run `show` on the cards that finished since your last turn. If two lists fit, say which one you read it against in the first line and ask him to confirm before you create cards. A guess against the wrong list builds a plan he did not choose.
+**"Keep going until it's done" ("될때까지 진행해줘") or "proceed with this first" over a multi-stage plan does not pre-approve its spend stages** (TPU/GPU pushes, dataset uploads, submits). Keep each spend behind its own ask, stating its cost and the gate it follows. If you do read such a reply as covering a spend, say so in the first line of the reply and ask him to confirm. Write it as a conditional on the card, never as settled. The user later restated "push and submit only after my approval" and revoked a pre-approval recorded this way.
+**When he asks for a final check before a side effect ("최종점검 후 진행해줘")**, use this order:
+1. A prep card does everything except the side effect: metadata, diff, runbook, with no upload and no push.
+2. Review it.
+3. A fable card follows as the prep card's child.
+4. Create the side-effect card only after reading the report: zero must-fix items means go; anything else goes back to him first.
+Do not pre-create the push card as a child of the fable card. It would release on the report's mere completion.
+
+**Re-check `runs <id>` before telling the user a card is "in progress".** A CPU card can finish and be reviewed within 15–20 minutes. A status claim made from a check several turns old misleads every decision he makes next.
+
 **Write a user decision into the project work log in the turn it is made.** When he relaxes
 a criterion or a standing rule (accepting a missed floor, dropping a one-shot held-out),
 open a small helper card that appends a `user decision (override): <what>, basis: <numbers,

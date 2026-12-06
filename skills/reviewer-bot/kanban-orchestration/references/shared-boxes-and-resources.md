@@ -20,6 +20,14 @@ Read when two cards could touch the same machine, quota, repo or RAM, when a car
   - afterwards, confirm the training log still advances
   Do not ask for `ulimit -v` around torch code. The virtual-address cap breaks `import torch` (ImportError) long before RSS gets near it. Use the size and available limits instead.
 
+## weekly remote GPU quota quota: what actually limits a plan
+
+- **Do not call a GPU experiment infeasible because its estimate exceeds the remaining weekly quota.** the remote platform does not cancel a running session when the quota runs out; it runs to completion, and the whole run is charged to the period it started in (staff answer, product-feedback 614109). A single L4×4 push has started with 6.5 h left and finished. What does bind:
+  - the 12 h session limit, so split the work into kernels of ≤ ~11.5 h with an in-kernel time guard (outputs of a session killed at 12 h are at risk);
+  - starting a new session is refused when the running sessions' projected use exceeds the remaining quota, so a second parallel kernel may be rejected. Plan the fallback in the card: push the second after the first finishes, and state the added delay;
+  - the overrun leaves the account with no GPU until the next reset (overrun carry-over unverified), which costs every other competition sharing the account. Name that cost and let the user choose.
+- Present "over quota but runnable" as an option with these three costs, never as "cannot be done".
+
 ## WSL hard-hangs, disk floors, dark boxes
 
 - **If a WSL box hard-hangs (ping and ssh both dead, then `uptime -s` shows a reboot), check the Windows host drive that holds `ext4.vhdx` before blaming co-running jobs.** `df -BG /mnt/c` is the number that matters. WSL's own `/` reports hundreds of GB free while the vhdx cannot grow on a full C:. The signature is `getpwnam(...) failed 5` (EIO) when `wsl` starts. Two hangs blamed on GPU training next to a tar-extracting cache build were C: at ~0 GB: both jobs were writing fast at that moment. Locate the vhdx with `ls -l /mnt/c/Users/*/AppData/Local/wsl/*/ext4.vhdx`. Its size ≈ WSL usage, so deleting inside WSL plus `fstrim` reclaims little. The space has to come from Windows or from deleting large WSL dirs.

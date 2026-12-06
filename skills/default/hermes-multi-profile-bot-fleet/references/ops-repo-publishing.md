@@ -1,5 +1,18 @@
 # Ops docs repo: project-agnostic docs, kanban hygiene, publishing
 
+## Contents
+
+- Keep fleet docs out of any project
+- Metrics worth tracking (from kanban.db)
+- Notify-subscription cleanup
+- Publishing to GitHub without leaking identity
+- Going public (private → public)
+- Mirroring the ops docs to a Notion page
+- Plain-language system map ("쉽게 그림으로 설명")
+- Filing upstream bug reports from ops findings
+- Including skills and SOUL.md
+- Updating the docs after an ops change
+
 ## Keep fleet docs out of any project
 
 Fleet operation (bots, gateway, rule layers, pipeline, runbook) is not project content. A doc
@@ -145,12 +158,92 @@ broken refs, scripts run, README/LICENSE). Then:
    skills (e.g. a role word from the game), and domain terms in metric tables. Each new doc edit
    can reintroduce a real board name, so re-run this after every change that touches docs.
 
+## Mirroring the ops docs to a Notion page
+
+The user keeps a Notion page ("hermes ops") as the readable overview of the fleet and wants it
+updated together with GitHub at the end of a change set. What they expect there: detailed,
+with diagrams (structure, pipeline, hook sequence, rollout, gantt), charts from real metrics, and
+a concrete example per section (a sample card, an allow/approve/block table, a W-number read).
+- Generator lives in `~/.hermes/ops-notion/` (`content.md`, `captions.json`, `make_charts.py`,
+  `notion_write.py`) — never leave it only in the scratch dir, which is pruned after 24 h idle.
+- Charts: regenerate from `kanban_metrics.py --by first-run --json` and
+  `--weekly --by-project --json`; numbers from the local-only design docs are fine here (the
+  workspace is private) but keep Discord IDs, keys and chat ids out. State in the reply when a
+  re-run shifted a number versus an earlier report.
+- Publish (full rebuild): `notion_write.py <page_id> content.md captions.json` replaces the page body and swaps
+  `[[IMG:<png>]]` marker paragraphs for uploaded images; diagrams are ```` ```mermaid ```` blocks.
+  Verify by API read-back (block counts, code languages = mermaid, captions, no leftover markers);
+  the agent browser has no Notion login, so ask the user to eyeball rendering.
+- Publish (routine "stale values" fix, preferred once the page has a child page such as the system
+  map): back up the live `GET /pages/<id>/markdown` to `notion_live_<date>_pre.md`, build
+  `(old_str, new_str)` pairs from THAT live text (escapes like `1\~6`, `<table><tr><td>`), assert each
+  occurs once, send them in one `update_content` call (see the `notion` skill), read back (image and
+  child_page counts unchanged, old values gone), then apply the same edits to local `content.md`
+  so a later full rebuild does not revert them. Leave historical values (experiment arms, past
+  decisions) as they are; fix only current-state claims (header date, models/effort, channels, guard
+  status, gantt, new decision rows).
+- Publishing replaces the whole page and re-uploads every image, so all `[[IMG:]]` PNGs must exist
+  locally first — run `make_charts.py` (its metric inputs are JSON files in `$TMPDIR`; if those are
+  gone, regenerate them with `kanban_metrics.py`). Copy `content.md`/`make_charts.py` to dated
+  backups before editing.
+- Interim update (user asks mid-project): append/replace sections for the new work, keep older
+  metric charts and say in the header callout which date they were measured; re-measure at the
+  final update.
+- Edit `content.md` in Python with `assert s.count(old)==1` per replacement; keep HTML tags
+  (`<b>`) out of mermaid labels; check new charts for Korean glyphs and overlapping labels with
+  `vision_analyze` before publishing. Read back with GET `/pages/<id>/markdown`: `[[IMG:` count 0,
+  heading list, mermaid count.
+
+## Plain-language system map ("쉽게 그림으로 설명")
+
+When the user finds the fleet "too complex" and asks for an easy explanation on GitHub/Notion,
+the deliverable is ONE page, `docs/00_시스템지도.md`, linked as the first row of README's
+"먼저 볼 것" table ("처음이면 이것부터").
+1. Read every value from live state, not from older docs (which lag): each profile's
+   `config.yaml` (model, effort, enabled plugins), cron counts, and the decisions doc for each
+   channel/feature's status. A decided-but-unbuilt feature (e.g. a feed channel) is labelled
+   "준비 중" with its decision id; say where results really arrive today.
+2. Shape: a one-line summary, a mermaid flowchart (user → chat channels → one gateway with the
+   bots → kanban card loop; cron → alert channel → user), a sequence diagram of one card's life
+   (create → work → review request → reject ≤2 / approve → result; "ship/restart = user"), then
+   small tables: bot | model | does | does not; guard | bot | mistake it stops | status;
+   where alerts land; which doc to open for what. Emoji per node, short Korean labels.
+3. Render before committing: extract each mermaid block to `.mmd` and run
+   `npx -y @mermaid-js/mermaid-cli@11 -i d.mmd -o d.png -w 1400 -b white`, then inspect the PNG
+   with vision. Few edges beat many: merge a request/response pair into one `A <-->|"① …<br/>④ …"| B`
+   edge (two one-way edges between the same nodes print overlapping labels), keep side systems
+   (dashboard, unbuilt channels) in the tables instead of the diagram, and use `flowchart TB`.
+4. Gate with the staged-diff pattern scan (project words are often in the deny list — write
+   "대회 프로젝트" instead), commit locally, show the PNGs in chat via `MEDIA:`, then ask for the
+   push and whether to put the same page first in the Notion mirror (and refresh its stale values).
+5. Notion copy: create it as a child page of the overview page (`POST /pages` with
+   `parent.page_id`, emoji icon, markdown where each mermaid block is replaced by `[[IMG:map_N.png]]`,
+   then `place_images` from `notion_write.py` with the rendered PNGs copied into `ops-notion/`).
+   A child page lands at the END of the parent, so add a mention link as the first line inside the
+   parent's top callout ("🗺️ 처음이면 <mention-page …>시스템 지도</mention-page>부터") via `update_content`.
+   Record the child page id in the memo. From then on, avoid full-page replaces of the parent,
+   because they may drop the child page.
+
 ## Filing upstream bug reports from ops findings
 
 Keep drafts in `issue_drafts/` with: Hermes version + upstream commit (`hermes --version`),
 OS, measured numbers, the code path read (file::function + the few lines), a suggested fix,
-and Related links. Before filing, `gh search issues --repo NousResearch/hermes-agent "<terms>"`
-for duplicates and cite the related ones. Strip local `<!-- … -->` memo comments into a scratch
+and Related links.
+
+Before filing (or answering "does an update fix it?"), do both checks:
+1. **Is it fixed upstream?** `git -C ~/.hermes/hermes-agent fetch -q --tags origin main`, then
+   compare the exact function/template across the installed HEAD, the newest tag and
+   `origin/main` (`git show <ref>:<path> | grep -n …`, `git log --oneline HEAD..origin/main -- <path>`).
+   A changed file is not a fix — read what the commits touched.
+2. **Is it already reported?** `gh search issues/prs` can return an empty list while matches
+   exist, so never conclude "no duplicate" from it. Use `gh issue list` and `gh pr list` with
+   `--repo NousResearch/hermes-agent --state all --search "<terms>"`, 3–4 keyword variants
+   (symptom words, the function/i18n key names, "truncated"/"reason"), and open the hits'
+   diffs (`gh pr diff <n>`) to see whether they cover our surface (e.g. a fix framed for one
+   platform may patch the shared code path).
+If an open PR covers it, don't file: record "track issue/PR #…" in the decision doc, and at most
+offer a confirming comment that adds the platform/evidence the existing report lacks (public →
+user's call). Cite related ones when you do file. Strip local `<!-- … -->` memo comments into a scratch
 body file, then `gh issue create --title "[Bug]: …" --body-file …`, confirm with `gh issue view`,
 and replace the draft's memo with the issue URL. Filing is the user's call.
 
@@ -205,3 +298,43 @@ cron/hook checks → `03` runbook (R-section), new baselines → `04`, the choic
 alternatives → `05` D-row, local `변경이력`. Present that table, then sync → gate (exit 0) →
 docs → gate again → commit + push. Check `gh repo view --json visibility` before writing and say
 in the report when the repo is PUBLIC, since every new doc line ships.
+
+Commit messages for this public repo must read as human-written (user asked to rewrite the
+AI-sounding ones): a short Korean subject (~40 chars, what changed, no D-numbers, no
+parenthesised lists or `·` chains), plus at most 1–2 plain body lines with one real number if
+useful. To fix already-pushed messages: bundle backup, `git filter-branch --msg-filter` keyed
+on `$GIT_COMMIT` (keeps tree and author dates — check `HEAD^{tree}` unchanged), ask, then
+`git push --force-with-lease=main:<old-sha>` and drop `refs/original`.
+
+Run the pre-push pattern scan (card ids `t_[0-9a-f]{8}`, `/Users/`, 17–20-digit IDs, key shapes,
+every project/board name incl. ones never published before) on the **staged** diff
+(`git diff --cached | grep '^+'`) after adding new files — a plain `git diff` misses untracked
+docs, which are exactly the new design docs. Report hits per file before committing anything,
+and make the scan the commit's gate: `! git diff --cached | grep -qE '<patterns>' && git commit …`.
+The local deny/subs lists hold literal phrases, not regexes — gate on them with a pattern file:
+
+```bash
+T=$TMPDIR/pubpats.txt   # literal patterns: first field of each local list, escaped-\n tail dropped
+{ cut -f1 scripts/public_subs_local.txt; grep -hv '^\s*#' scripts/pii_local.txt scripts/redact_local.txt | cut -f1; } \
+  | grep -v '^\s*$' | sed 's/\\n.*//' > $T
+git add <files>
+! git diff --cached | grep '^+' | grep -qFf $T && git commit -q -m "<짧은 한국어>" && echo COMMITTED; rm -f $T
+```
+
+For already-made unpushed commits, scan `git diff origin/main..HEAD` the same way, plus a regex
+pass for `/Users/`, key shapes and 17–20-digit IDs. Print only counts, never the matched lines
+(they are the phrases being hidden). When the gate hits and you need to know which entry, loop
+the patterns and print only metadata per hit (`len=${#pat}`, source file, first 2 chars). Then
+reword the new line with a generic noun (e.g. "remote job status query" for a platform CLI
+command, `\w+ kernels \w+` in a regex) rather than editing the list.
+`grep -c … && git commit` commits anyway (`grep -c` exits 0 whenever it counts a hit). If a hit
+reaches an unpushed commit, fix the line, `git commit --amend --no-edit`, and rescan `git show HEAD`.
+A design/evidence doc whose numbers are tied to real cards and boards (dozens of card ids and
+project names) is not worth redacting line by line: keep it local-only via `.gitignore` (same as
+the changelog), publish its decisions through the decisions doc. A live-data check script that
+hard-codes board names can ship once it discovers boards instead (`sorted(boards_dir.glob("*/kanban.db"))`,
+skipping 0-byte DBs; `_archived/*` sits one level deeper and drops out) — rerun it and confirm
+the board set and numbers are unchanged; otherwise `.gitignore` it. Replace the few remaining names in tracked docs with neutral
+wording ("single project"), rerun the scan on the staged set (expect 0), and offer this
+local-only route as the recommended option before redacting. Key-prefix prose ("tokens start
+with `sk-ant-oat`") is not a leak — scan for prefix + ≥8 key characters, not the bare prefix.

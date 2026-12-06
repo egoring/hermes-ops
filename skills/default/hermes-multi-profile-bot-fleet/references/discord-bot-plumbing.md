@@ -1,5 +1,17 @@
 # Discord bot plumbing
 
+## Contents
+
+- Mentions must be the angle-bracket form
+- allowed_mentions needs `parse` alongside `users`
+- `.env` may hold the same key several times — last wins
+- Confirm profile↔account mapping
+- Tagging a second bot inside another bot's thread
+- Domain channels and channel-bound skills ("스킬을 나누고 싶다")
+- "The bot isn't answering" — triage order
+- Rich cards in Discord ("A2UI처럼", "카드 UI")
+- "Bot is typing" is not proof of token spend
+
 ## Mentions must be the angle-bracket form
 
 Only `<@USER_ID>` renders as a real mention and fires a notification. `@username`, a bare id, or
@@ -20,6 +32,16 @@ curl -s -H "Authorization: Bot $TOKEN" https://discord.com/api/v10/guilds/<ID>  
 The same confusion applies to channel vs guild ids in `discord.allowed_channels`; a wrong value
 there drops every inbound message with an `Ignoring message in non-allowed channel` log line and
 no user-visible error.
+
+Without a token, sanity-check an id from its snowflake timestamp:
+`datetime.fromtimestamp(((id >> 22) + 1420070400000) / 1000)`. A channel the user just created
+dates to that minute; the guild id dates to server creation (much older). Record it as "likely a
+channel", and prove it with the first real send.
+
+A send-only channel (e.g. a kanban feed the bot posts to via a plugin) should stay OUT of
+`allowed_channels`, so user posts there are dropped by design and the feed never turns into a
+conversation. When the user reports "no reply" there, show the allowlist and zero `inbound
+message` lines, and explain that this is expected — don't widen the allowlist mid-pilot.
 
 ## allowed_mentions needs `parse` alongside `users`
 
@@ -184,6 +206,86 @@ intervals; (2) move monitor scripts out of the gateway to launchd + a notify scr
 not the bot itself, adds a process (~600 MB), and kanban notify delivery across processes must be
 verified first. Splitting one bot into two profiles does nothing under multiplex (same process,
 one more connection).
+
+## Rich cards in Discord ("A2UI처럼", "카드 UI")
+
+Discord renders only its own component set, so A2UI/generative UI cannot be drawn as such; it can
+only be converted to Discord Components V2. Before saying anything "needs a core patch", grep the
+plugin API (`hermes_cli/plugins.py` `register_*`, `inject_message`) — most of it is reachable from
+a plugin.
+
+Options to compare (show the user a side-by-side mock, see SKILL.md → Reporting):
+
+| Option | Cost | Looks | Note |
+|---|---|---|---|
+| (가) markdown rules in SOUL/skill | 0 code | plain message | Korean misaligns in code-block tables; model may ignore the rule |
+| **(나) fixed templates** (review result, card done, board status, decision request, table PNG) | 1 plugin | V2 card | recommended: model fills data only (~120 tokens vs ~800), per-field caps prove 4,000 chars / 40 nodes at design time |
+| (다) A2UI subset → V2 converter | 2+ cards | same as (나) | only worth it to share one JSON with the desktop renderer (`hermes-rich-ui` community plugin, desktop only) |
+
+Plugin mechanics that hold (v0.23, discord.py 2.7.1):
+- `ctx.register_platform_handler("discord", factory)` → `factory(native, adapter)` gets that
+  profile's `commands.Bot`; under multiplex it is called per profile, so the closure is the right
+  bot. Re-set it on every call (reconnects replace the Bot).
+- The tool learns where to send from the turn's contextvars (`get_session_env("HERMES_SESSION_CHAT_ID"
+  / "_THREAD_ID" / "_PROFILE" / "_KEY")`, thread first) — never take chat/thread ids or file paths
+  as tool arguments. Reject when the session-key profile ≠ the plugin's install profile.
+- Send with `asyncio.run_coroutine_threadsafe(coro, bot.loop).result(20)`; refuse when already on
+  the gateway loop; on timeout return `pending` and never retry (a late success + retry = duplicate).
+- Direct send skips the adapter's egress path, so the plugin must itself: run every string through
+  `redact_for_egress`, set `AllowedMentions.none()`, escape markdown links/mentions, and check
+  limits — discord.py does not stop >4,000 text chars or content/embeds mixed into a V2 message
+  (Discord rejects the mix). Reject over-limit cards; never truncate.
+- Tables/charts → PNG (PIL + a Korean system font). At max caps a 25×8 table exceeds 6,000 px wide;
+  decide any width cap from a phone check in the pilot rather than up front (an 8-col × 10-char
+  table read fine on a phone, so no cap was needed).
+- Cap cards **per user message** (turn id = the Discord message id from the session context), never
+  with a rolling time window: a model told "3 per 120 s" waits it out with `sleep 100` and stalls the
+  conversation. Make the reject hint say "don't wait, answer in plain text". Turns with an empty
+  message id (native slash commands, autonomous turns) share one per-session bucket with a long
+  window — treating empty as "no limit" lets a goal loop spam cards. Keep a separate same-summary
+  duplicate guard (time-based is fine there).
+- Button clicks back into the session need `inject_message` + `allow_gateway_injection` and
+  clicker verification the core does not do — ship v1 read-only and take choices via `clarify`.
+- Do not use `transform_llm_output` for this (first writer wins against other output plugins).
+- `plugins enable` attaches live (tool visible from the next session); `disable` leaves the
+  platform handler until the next gateway restart — pilot just before a planned restart and the
+  restart is the clean rollback. Pilot on the profile least touched by any pending activation.
+- Any forced plugin rediscovery on that profile (`plugins enable/disable/install`, reload-plugins,
+  tts/image/voice provider retries) re-imports the module, so the stored Bot becomes `None` while
+  the already-wired factory is skipped — the tool fails closed (`adapter_unavailable`) until the
+  next restart. Rule during a pilot: no enable/disable on that profile.
+- Kanban status as cards: the notifier (`gateway/kanban_watchers_notifier.py`) has no hook or
+  middleware a plugin can intercept, and the local (desktop) adapter's `send()` is a no-op. So
+  desktop users see only the wake text: `Result` is cut to the first line at 200 chars, and a
+  `blocked` wake carries NO reason (the formatter returns `(msg, None, None)`). The working design
+  is additive: the card plugin polls `kanban.db` read-only on its Bot loop, keeps a per-board event
+  cursor, and posts `kanban_event` cards to a dedicated send-only channel. Full text comes from
+  `task_runs.summary` and `payload.reason`. Feed-only exception: truncate at ~2,500 chars with a
+  marker instead of rejecting. Reactions on origin messages are moot while every card is created
+  from the desktop (no Discord message to react to).
+- Updating an installed copy: syncing files + `/new` does NOT load new code (`discover_and_load`
+  without force returns early). Order: rsync into `profiles/<bot>/plugins/<name>/` → gateway restart
+  → `/new` in the test thread. Fold it into an already-planned restart.
+
+Pilot procedure that worked:
+1. Backup the profile `config.yaml`; check no running kanban workers; `rsync` the source (without
+   tests/samples) into the profile; `hermes -p <bot> plugins enable <name>`; `hermes -p <bot> tools
+   disable <toolset> --platform cli` (keeps it out of cli/kanban). Read the gateway/profile logs in a
+   SEPARATE terminal call — a command that both runs plugin/gateway CLI and names the >1 MiB
+   `gateway.log` is refused by the lifecycle guard. Proof: `Wired native handlers from plugin` +
+   the plugin's own connect line in `profiles/<bot>/logs/agent.log`, and `tools list --platform
+   discord` enabled / `--platform cli` disabled.
+2. Hand the user a numbered script: one fresh thread for all template cases, sent one at a time
+   after each reply (a choice card ends only after the clarify is answered), one over-cap case
+   (must reject → plain text), one wide table checked on a phone, and one message in a thread
+   opened before enabling (tool must be absent). Pass bar: cards only in the test thread, no
+   @ notifications, no new gateway ERROR.
+3. Verify from `profiles/<bot>/logs/agent.log` + `errors.log`, not from screenshots: `inbound
+   message … chat=<id>` per step, `tool <name> completed (<s>)`, `returned error` lines (expected
+   rejects vs surprises such as rate limits), and terminal `sleep`-length calls between cards.
+4. The pilot bot's background skill review may create its own skill encoding a workaround it hit
+   ("on rate_limited, sleep 100"). After fixing the plugin, fix that bot-made skill too — after the
+   restart that loads the fix, since until then the workaround still matches the running code.
 
 ## "Bot is typing" is not proof of token spend
 

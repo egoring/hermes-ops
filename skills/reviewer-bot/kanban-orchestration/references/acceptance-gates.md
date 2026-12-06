@@ -43,6 +43,28 @@ A review worker's "승인, 🔴 0" is not the same as "the user's ask is met". R
 - **Re-classify "user decision" labels yourself.** A worker may hand a plain data defect to the user, for example a reply dated after the event it caused. If the fix is implied by the approved design (that is, it follows the design value), it is a defect: route it to a card. Only a real trade-off goes to the user.
 - **Treat a moved checkpoint as a finding.** When an implementer makes failing expectations pass by changing the check (an earlier inspection date, a refreshed baseline) instead of the code, the review must say why the old expectation was wrong. If it doesn't, ask that question yourself before you approve.
 - **Verify at the level the user consumes.** A component checker passing ("replies 21/21 supported") does not mean the demo path uses those inputs. Run the actual user-facing scenario and feed each input through the real entry point on a copy. Inputs bound to a checker-only fixture are rejected on the real flow, and only that run shows it.
+- **Check that the worker actually loaded the skills the card recommended.** A `## 추천 스킬` line is advice, not enforcement: a wireframe card recommending a design skill was built without loading it, and the user later rejected the look. Query the worker profile's DB read-only — `sqlite3 "file:~/.hermes/profiles/<worker>/state.db?mode=ro" "select s.title, m.tool_calls from messages m join sessions s on s.id=m.session_id where m.tool_calls like '%skill_view%' and m.timestamp > <epoch>"` and pull the `name` values — and report misses in the review's `스킬: 놓침=` line; when the missed skill governs a user-facing quality the gates do not measure (visual design), say so to the user.
+- **Add one probe outside the worker's own suite.** Re-running the worker's scripts inherits their blind spots: a 12-step all-green suite (coverage, contrast, Lighthouse) passed while every generated page linked to a path one directory short. Re-run 2–3 cheap scripts to confirm the numbers, then measure something none of them check (crawl every local link, open the artifact the way the user will). A miss found after you already reported "approved, all met" goes out as a `정정:` line plus a comment on the approved card; put the fix in the next card instead of reopening the done one.
+
+- **Do not accept a review's evidence that traces back to a sentence you wrote.** A review run
+  cleared a "needs confirmation" label by citing a design-doc line — an illustrative example
+  the reviewer itself had written without opening the cited source. Before relaying "근거 있음",
+  follow the citation to a primary source (the notice, the data file); if it ends in your own
+  doc, the claim stays unverified and goes to the next check as a priority item.
+- **A Discord comment posted while a review run is live may land after its verdict.** Check
+  `kanban runs <id>` right after commenting; if the run completed in the same minute, assume the
+  comment was not seen and move the item into the next card's scope (comment there as a
+  scope amendment) instead of reopening the approved card.
+
+## Caps derived from your own estimate
+- When a numeric cap comes from a pre-measurement or estimate, estimate with the gate's exact
+  measurement (same counter, response headers included, every input the real consumer reads)
+  and set the cap ≥ 10 % above that estimate. A cap 8 % above a narrower estimate failed a
+  faithful build on 3/30 items by < 1 %.
+- When a faithful build misses your cap by a hair, do not redefine the measurement afterwards
+  ("count body bytes only") — that is moving the comparison after seeing results. Report it as
+  unmet, own the estimate error in a `정정:` line, and give the user "accept as
+  사용자 결정(override)" vs "follow-up card" with cost.
 
 ## Gate structure: hard gates, soft signals, decision tags
 
