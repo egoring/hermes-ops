@@ -43,7 +43,7 @@ df -h ~ | tail -1
 | 4 | 로컬 수정 확인: 설치 트리에서 `git status`. 업스트림에 같은 수정이 있는지 보고 `--keep-stash` 사용 |
 | 5 | 실행 중 워커 0 확인. (a) DB의 running 카드 (b) `kanban_worker_client`·`agent.managed_worker` 프로세스 (c) 에이전트 모드 cron(`no_agent: false`)의 다음 실행 시각. 셋 다 봐야 한다. 비상 정지는 `hermes pause` / `hermes resume`(v0.23.0) |
 
-실행: 터미널에서 `hermes update --yes --backup --keep-stash`를 권장한다. Discord `/update`는 백업 여부가 `updates.pre_update_backup` 설정을 따른다.
+실행: 터미널에서 `hermes update --yes --backup --keep-stash`를 권장한다. 재시작은 진행 중인 대화가 끝날 때까지 기다린다(drain). 데스크톱 채팅에서 상태를 계속 조회하면 그 대화 자체가 업데이트를 붙잡으니, 실행했으면 채팅을 끝내고 다 된 뒤에 확인한다. Discord `/update`는 백업 여부가 `updates.pre_update_backup` 설정을 따른다.
 
 ### 업데이트 후
 
@@ -145,7 +145,7 @@ EOF
 | 작업 | 주기 | 스크립트 (`~/.hermes/scripts/`) | 알림 |
 |---|---|---|---|
 | kanban 이상 감시 | 30분 | `kanban_watch.py` | 새 crashed/잠금 만료 회수/gave_up/protocol_violation/block 루프, blocked 24시간+ (태스크당 1회). 크래시·회수는 `~/.hermes/kanban/incidents/`에 증거(payload + 워커 로그 200줄 + gateway ±3분) 저장 |
-| 일일 백업 | 매일 04:30 | `daily_backup.sh` | 성공 시 조용. 실패·디스크 여유 10GB 미만일 때만 멘션. `~/.hermes-backups/`에 최근 7개 (1개 약 200MB, 10초) |
+| 일일 백업 | 매일 04:30 | `daily_backup.sh` | 성공 시 조용. 실패·디스크 여유 10GB 미만일 때만 멘션. `~/.hermes-backups/`에 최근 7개 (12월 기준 1개 약 1.6GB, 75초). 백업 중 사라진 파일(`[Errno 2]`, 어느 경로든)은 무해로 보고 그 밖의 오류만 실패. Hermes는 오류가 1개라도 있으면 오래된 백업을 안 지우므로 래퍼가 성공 판정 뒤 최근 7개만 남긴다. `caffeinate -i`로 실행 중 잠자기를 막는다(잠들면 몇 시간짜리 백업이 되고 사라진 파일이 늘어난다). 전체 출력은 `last_run.log` |
 | 주간 지표 | 월 09:10 | `weekly_metrics.py` | 핵심 수치 + 지난주 대비. 원본 표는 `reports/weekly/<주차>.md` (로컬 전용) |
 | effort 변경·적용 + 최종점검 | 5분 | `effort_watch.py` | 📋 fable-bot 최종점검 배정, 🧠 실행 시작, 🎚 태스크 effort 지정(`reasoning_effort_set`), ⚙️ 프로필 기본 effort 변경(멘션), ✅ 봇 세션이 기본과 다른 effort로 실제 시작됨. 말로 요청한 최종점검이 xhigh로 돌았는지 확인용 |
 | 리소스 감시 / 사용량 보고 | 09·21시 / 09시 | `resource_alert.py` / `usage_report.py` | 기존 |
