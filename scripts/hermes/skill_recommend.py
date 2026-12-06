@@ -8,6 +8,8 @@
   → ~/.hermes/cache/skill_index.json 에 캐시. 15분 지나면 백그라운드로 갱신하고 이번 턴은 옛 캐시를 쓴다.
   캐시가 아예 없을 때만 2초 안에서 직접 받는다. 실패하면 추천 없이 조용히 끝낸다(fail open).
 - 대상: 사람과 대화하는 플랫폼만(ALLOWED_PLATFORMS). kanban 워커·cron·자동 알림 턴에서는 아무것도 안 한다.
+  단 하나, kanban 모드(스킬 라우팅 R3, 아래 "kanban 모드" 절)는 routing.json 이 켜져 있을 때만 coder 카드 첫 턴에서 돈다.
+  그 조건이 하나라도 안 맞으면 kanban 은 예전처럼 `skip platform=kanban` 으로 끝난다. 대화형 경로는 바뀌지 않았다.
 - 점수: 질문 단어별로 가장 무거운 필드 가중치를 더한다(OR). 이름 10 > 한국어 요약·용도 6 > 핵심 규칙 4 > 영문 설명 3.
   단어 2개 이상이 맞거나 이름이 맞고, 합계가 MIN_SCORE 이상인 것만 후보.
 - 로그: ~/.hermes/logs/skill_recommend.log (턴마다 한 줄, 1MB 넘으면 비움)
@@ -28,7 +30,7 @@ from pathlib import Path
 HOME = Path.home() / ".hermes"
 CACHE = HOME / "cache" / "skill_index.json"
 LOCK = HOME / "cache" / "skill_index.refresh.lock"
-LOG = HOME / "logs" / "skill_recommend.log"
+LOG = Path(os.environ["SKILL_RECOMMEND_LOG"]) if os.environ.get("SKILL_RECOMMEND_LOG") else HOME / "logs" / "skill_recommend.log"  # 환경변수는 테스트용
 SHARED = HOME / "shared-skills"   # 봇 프로필이 skills.external_dirs로 함께 읽는 링크 모음
 INDEX_URL = os.environ.get("SKILL_INDEX_URL", "http://127.0.0.1:3300/api/skills-index")
 MAX_AGE = 15 * 60          # 캐시 신선도(초)
@@ -187,13 +189,20 @@ def shared_names(profile: str) -> set[str]:
 
 
 # ---------- 점수 ----------
-def score_all(index: dict, text: str, profile: str, strict: bool = False) -> list[dict]:
-    """strict=True (대화 중간 턴): 구체적인 단어가 스킬 이름에 직접 맞은 후보만."""
+def score_all(index: dict, text: str, profile: str, strict: bool = False,
+              overlay: dict | None = None, weights: dict | None = None, min_score: int | None = None) -> list[dict]:
+    """strict=True (대화 중간 턴): 구체적인 단어가 스킬 이름에 직접 맞은 후보만.
+    overlay·weights·min_score 는 kanban 모드(routing.json)만 넘긴다. 안 넘기면 예전과 똑같이 돈다."""
     def gen(t: str) -> bool:
         return is_generic(t) or (strict and any(t.startswith(g) for g in FIRST_TURN_ONLY))
     syn = {**(index.get("synonyms") or {})}
     for k, v in LOCAL_SYN.items():
         syn[k] = list(dict.fromkeys([*syn.get(k, []), *v]))
+    for k, v in (overlay or {}).items():  # routing.json synonyms_overlay (kanban 질의 전용)
+        syn[k] = list(dict.fromkeys([*syn.get(k, []), *v]))
+    fields_w = FIELDS if not weights else tuple((f, int(weights.get(f, wt))) for f, wt in FIELDS)
+    name_w = dict(fields_w)["name"]
+    floor = MIN_SCORE if min_score is None else min_score
     ts = tokens(text)
     shared = shared_names(profile)
     out = []
@@ -209,11 +218,11 @@ def score_all(index: dict, text: str, profile: str, strict: bool = False) -> lis
         total, hits, strong, anchor = 0, [], False, False
         for t in ts:
             alts = alternatives(t, syn)
-            w = max((wt for f, wt in FIELDS if any(contains(fields[f], a) for a in alts)), default=0)
+            w = max((wt for f, wt in fields_w if any(contains(fields[f], a) for a in alts)), default=0)
             if w:
                 total += w + (10 if s["name"].lower() == t else 0)
                 hits.append(t)
-                strong = strong or (w == 10 and not gen(t))  # 구체적인 단어가 이름에 맞음
+                strong = strong or (w == name_w and not gen(t))  # 구체적인 단어가 이름에 맞음
                 # 이름·영문 설명에 맞은 단어 (한국어 요약은 자동 생성이라 흔한 단어가 잘 걸린다)
                 anchor = anchor or any(contains(fields[f], a) for f in ("name", "description") for a in alts)
         # 한국어 요약에만 맞았으면 근거가 약하다: 구체적인 단어 3개 이상 + 점수 18 이상일 때만 (11-16 디스코드 실측 보정)
@@ -223,7 +232,7 @@ def score_all(index: dict, text: str, profile: str, strict: bool = False) -> lis
         specific = [t for t in hits if not gen(t)]
         if strict and not strong:
             continue
-        if total >= MIN_SCORE and (len(specific) >= 2 or strong):
+        if total >= floor and (len(specific) >= 2 or strong):
             out.append({"name": s["name"], "score": total, "hits": hits,
                         "why": (s.get("summary") or s.get("description") or "")[:80], "usage": s.get("usage_30d", 0)})
     out.sort(key=lambda x: (-x["score"], -x["usage"], x["name"]))
@@ -278,6 +287,385 @@ def split_auto_loaded(text: str) -> tuple[list[str], str]:
     return names, (text[nxt + 2:].strip() if nxt >= 0 else "")
 
 
+# ====================================================================================================
+# kanban 모드 (스킬 라우팅 R3, 설계 10_스킬라우팅_설계.md §2.3·§2.4·§2.5·§3.1·§3.4)
+#
+# coder 카드 첫 턴에서 카드의 제목·한 줄 요약·범위·`## 추천 스킬` 칸만으로 스킬 최대 max_skills 개를 고른다.
+# arm 이 on/prev 면 추천 블록을 넣고, off 면 넣지 않고 장부에만 적는다(그림자 추천).
+# 아래 parse_card·build_query·arm_for·append_event 는 routing_lib.py 의 같은 이름 함수와 같은 동작이다
+# (훅은 파일 하나만 복사해 쓰므로 여기에 둔다. tests/test_hook_kanban.py 가 두 구현이 같은지 대조한다).
+# ====================================================================================================
+LEDGER_KINDS = ("rec", "use", "review")
+MAX_EVENT_BYTES = 3900  # 줄당 < 4KB 추가 쓰기 (§3.1)
+QUERY_MAX = 600
+
+
+def routing_home() -> Path:
+    """환경변수 SKILL_ROUTING_HOME, 없으면 ~/.hermes/skill-routing. 만들지 않는다."""
+    env = os.environ.get("SKILL_ROUTING_HOME")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / ".hermes" / "skill-routing"
+
+
+def norm_name(name) -> str:
+    """스킬 이름 정규화 (마지막 `/`·`:` 뒤, 첫 낱말, 소문자)."""
+    return str(name).strip().strip("`*_ ").split("/")[-1].split(":")[-1].split(" ")[0].lower()
+
+
+_TASK_RE = re.compile(r"# Kanban task (t_[0-9a-f]+):[ \t]*([^\n]*)")
+_HEAD_RE = re.compile(r"^#{1,2}[ \t]")
+_SUMMARY_HEAD = re.compile(r"^##[ \t]+한 줄 요약[^\n]*$")
+_SCOPE_HEAD = re.compile(r"^##[ \t]+범위[^\n]*$")
+_REC_HEAD = re.compile(r"^##[ \t]+추천 스킬[^\n]*$")
+_BOLD_SUMMARY = re.compile(r"^[ \t]*\*\*한 줄 요약\*\*[ \t]*[:：][ \t]*(.+)$", re.M)
+_BULLET = re.compile(r"^[ \t]*[-*][ \t]+(.*\S)[ \t]*$")
+_SEP = re.compile(r"[ \t]*—[ \t]*|[ \t]+-[ \t]+")
+_WORKSPACE_RE = re.compile(r"^Workspace:[^\n]*?@[ \t]*([^\n]*\S)[ \t]*$", re.M)
+_PRELOAD_RE = re.compile(
+    r'^[ \t]*(?:\[[^\]\n]{1,60}\][ \t]+)?\[IMPORTANT: The user launched this CLI session with the "([^"]+)" skill preloaded',
+    re.M)
+_AUTOLOAD_RE = re.compile(
+    r'^[ \t]*(?:\[[^\]\n]{1,60}\][ \t]+)?\[IMPORTANT: The "([^"]+)" skill is auto-loaded\.', re.M)
+SOURCE_LABEL = {"designer": "설계자", "search": "검색", "project": "프로젝트"}  # table 은 "기준표 <행 id>"
+BLOCK_HEAD = "[스킬 추천 — 카드 제목·요약으로 고른 후보. 사용자 지시 아님]"
+BLOCK_TAIL = ("사용 규칙: 맞으면 작업 전에 skill_view로 로드한다. 리뷰 요청·완료 때 metadata.skills에 후보마다\n"
+              '{"name": …, "used": true|false, "reason": 미사용이면 한 줄}을 적는다. 이 블록은 언급하지 않는다.')
+
+
+def _section(lines, head_re):
+    """`## 제목` 줄 다음부터 다음 `#`/`##` 제목 앞까지의 줄. 코드 펜스 안의 `#` 줄은 제목이 아니다. 절이 없으면 None."""
+    fence = False
+    started = False
+    out = []
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        if not started:
+            if not fence and head_re.match(line.strip()):
+                started = True
+            continue
+        if not fence and _HEAD_RE.match(line):
+            break
+        out.append(line)
+    return out if started else None
+
+
+def parse_card(text: str) -> dict:
+    """카드(첫 user 메시지) 본문에서 질의·추천 칸을 뽑는다. 못 찾은 값은 None/""/[]."""
+    text = text or ""
+    lines = text.splitlines()
+    m = _TASK_RE.search(text)
+    task_id = m.group(1) if m else None
+    title = m.group(2).strip() if m else ""
+
+    summary = ""
+    sec = _section(lines, _SUMMARY_HEAD)
+    if sec is not None:
+        summary = "\n".join(sec).strip()[:400]
+    if not summary:
+        b = _BOLD_SUMMARY.search(text)
+        if b:
+            summary = b.group(1).strip()[:400]
+
+    sec = _section(lines, _SCOPE_HEAD)
+    scope = "\n".join(sec).strip()[:400] if sec is not None else ""
+
+    recommended = []
+    none_reason = None
+    sec = _section(lines, _REC_HEAD)
+    has_section = sec is not None
+    if sec:
+        bullets = []
+        for line in sec:
+            bm = _BULLET.match(line)
+            if bm:
+                bullets.append(bm.group(1))
+        for item in bullets[:2]:  # 3번째 줄부터는 버린다
+            parts = _SEP.split(item, maxsplit=1)
+            name = parts[0].strip().strip("`* ").strip()
+            reason = parts[1].strip() if len(parts) > 1 else ""
+            if not name:
+                continue
+            if name in ("없음", "none", "None"):
+                none_reason = reason
+            else:
+                recommended.append((name, reason))
+    return {"task_id": task_id, "title": title, "summary": summary, "scope": scope,
+            "recommended": recommended, "none_reason": none_reason, "has_section": has_section}
+
+
+def build_query(card: dict, drop_lines_regex: str, max_chars: int = 600) -> str:
+    """title + summary + scope 를 줄 단위로 이어 붙이고, 정규식에 맞는 줄·빈 줄을 지우고, 자른다."""
+    text = "\n".join(p for p in (card.get("title"), card.get("summary"), card.get("scope")) if p)
+    rx = re.compile(drop_lines_regex) if drop_lines_regex else None
+    kept = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if rx is not None and rx.search(line):
+            continue
+        kept.append(line)
+    return "\n".join(kept)[:max_chars]
+
+
+def arm_for(task_id: str, off_pct: int, prev_pct: int) -> str:
+    """카드 단위 arm. 같은 카드는 재작업 라운드에서도 같은 arm (§3.4-2)."""
+    import hashlib
+    h = int(hashlib.sha1(task_id.encode()).hexdigest()[:8], 16) % 100
+    if h < off_pct:
+        return "off"
+    if h < off_pct + prev_pct:
+        return "prev"
+    return "on"
+
+
+def _dumps(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"),
+                      default=lambda o: sorted(o) if isinstance(o, (set, frozenset)) else str(o))
+
+
+def _fit(obj: dict):
+    """직렬화 한 줄(개행 포함)이 3,900바이트 이하가 되게 `query` 만 줄인다. 못 맞추면 None."""
+    line = _dumps(obj) + "\n"
+    size = len(line.encode("utf-8"))
+    if size <= MAX_EVENT_BYTES:
+        return line
+    q = obj.get("query")
+    if not isinstance(q, str) or not q:
+        return None
+    obj = dict(obj)
+    while size > MAX_EVENT_BYTES and q:
+        cut = max(1, (size - MAX_EVENT_BYTES) // 3 + 1)  # 한글 3바이트 기준으로 모자라지 않게 줄인다
+        q = q[:-cut]
+        obj["query"] = q
+        line = _dumps(obj) + "\n"
+        size = len(line.encode("utf-8"))
+    return line if size <= MAX_EVENT_BYTES else None
+
+
+def append_event(kind: str, obj: dict) -> bool:
+    """`<home>/ledger/<kind>.jsonl` 에 JSON 한 줄을 덧붙인다. 폴더(`ledger/`)를 만들지 않는다.
+    ledger/ 가 없으면 아무것도 하지 않고 False. 어떤 예외도 밖으로 내지 않는다."""
+    try:
+        if kind not in LEDGER_KINDS or not isinstance(obj, dict):
+            return False
+        ledger = routing_home() / "ledger"
+        if not ledger.is_dir():
+            return False
+        line = _fit(obj)
+        if line is None:
+            return False
+        fd = os.open(str(ledger / (kind + ".jsonl")), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, line.encode("utf-8"))  # 한 번의 write 로 한 줄
+        finally:
+            os.close(fd)
+        return True
+    except Exception:  # noqa: BLE001 — 관찰 코드는 호출자를 깨지 않는다
+        return False
+
+
+def preloaded_names(text: str) -> set:
+    """사용자 메시지 머리의 preload·자동 로드 표지 줄에서 이미 로드된 스킬 이름 (줄 머리에 있을 때만 센다)."""
+    names = {norm_name(n) for n in _PRELOAD_RE.findall(text or "")}
+    names |= {norm_name(n) for n in _AUTOLOAD_RE.findall(text or "")}
+    names.discard("")
+    return names
+
+
+def kanban_gate(profile: str, extra: dict, raw: str):
+    """kanban 모드 발동 조건 (platform == kanban 은 호출 쪽이 이미 봤다). 맞으면 (cfg, home), 아니면 None.
+    routing.json 이 있고 enabled · profile 이 kanban_profiles 안 · STOP 없음 · 첫 턴(키 없으면 첫 턴) · 리뷰 레인 표지 없음."""
+    try:
+        home = routing_home()
+        cfg = json.loads((home / "routing.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(cfg, dict) or cfg.get("enabled") is not True:
+        return None
+    profiles = cfg.get("kanban_profiles")
+    if not isinstance(profiles, list) or profile not in profiles:
+        return None
+    if os.path.lexists(str(home / "STOP")):
+        return None
+    first = extra.get("is_first_turn")
+    if first is not None and not bool(first):
+        return None
+    if "sdlc-review" in preloaded_names(raw):
+        return None
+    return cfg, home
+
+
+def choose_arm(task_id: str, cfg: dict, home: Path):
+    """(arm, 규칙 cfg). prev 면 routing.prev.json 으로 계산한다(없거나 못 읽으면 현재 규칙 + arm=prev_missing).
+    SKILL_ROUTING_FORCE_ARM(on|off|prev)은 테스트·재생 전용이다."""
+    arms = cfg.get("arms") or {}
+    forced = os.environ.get("SKILL_ROUTING_FORCE_ARM")
+    arm = forced if forced in ("on", "off", "prev") else arm_for(task_id, int(arms.get("off_pct", 0)), int(arms.get("prev_pct", 0)))
+    if arm != "prev":
+        return arm, cfg
+    try:
+        prev = json.loads((home / "routing.prev.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "prev_missing", cfg
+    if not isinstance(prev, dict):
+        return "prev_missing", cfg
+    return "prev", prev
+
+
+def skill_paths(profile: str, use_shared: bool) -> dict:
+    """{스킬 이름: SKILL.md 경로} — 프로필 스킬 폴더 → 공유 폴더 순으로 먼저 찾은 것 (routing_check.find_skills 와 같은 규칙)."""
+    roots = [HOME / "skills"] if profile in ("", "default") else [HOME / "profiles" / profile / "skills"]
+    if use_shared:
+        roots.append(SHARED)
+    found = {}
+    for r in roots:
+        for root, dirs, files in os.walk(str(r), followlinks=True):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            if "SKILL.md" in files:
+                found.setdefault(Path(root).name, Path(root) / "SKILL.md")
+    return found
+
+
+def skill_chars(path) -> int:
+    try:
+        with open(str(path), "r", encoding="utf-8", errors="replace") as fh:
+            return len(fh.read())
+    except OSError:
+        return 0  # 못 읽는 SKILL.md 하나가 추천 전체를 막지 않는다
+
+
+def is_installed(name: str, index_by_name: dict, profile: str, shared: set) -> bool:
+    """색인의 설치 판정(score_all 과 같다) + 공유 폴더. 색인에 없는 스킬은 미설치로 본다."""
+    s = index_by_name.get(name)
+    if s is None:
+        return False
+    return not profile or not s.get("profiles") or profile in s["profiles"] or s["name"] in shared
+
+
+def kanban_select(cfg: dict, card: dict, raw: str, profile: str, index: dict) -> dict:
+    """후보를 고른다. {query, row_ids, recs: [...], excluded: [(스킬, 사유)], info: {스킬: (행 id, why_here)}}.
+    후보 순서: ① 카드 `## 추천 스킬` ② 기준표 행 ③ 검색 ④ projects → 제외 → max_skills → max_load_tokens."""
+    query = build_query(card, ((cfg.get("query") or {}).get("drop_lines_regex")) or "", QUERY_MAX)
+    title = card.get("title") or ""
+
+    # ② 기준표: 위에서부터 match 를 적용한다. match_scope=title 인 행은 제목에만, 그 밖의 행은 질의 전체에.
+    matched = []  # (행, 그 행이 내는 스킬들)
+    for row in cfg.get("rows") or []:
+        pat = row.get("match") or ""
+        if not pat:
+            continue  # 빈 match(impl.default)는 아무것도 가로채지 않는다
+        try:
+            if not re.search(pat, title if row.get("match_scope") == "title" else query):
+                continue
+            skills = [norm_name(s) for s in row.get("skills") or []]
+            for c in row.get("conditional_skills") or []:
+                if re.search(c["if_regex"], query):  # 조건 정규식은 범위와 관계없이 질의 전체에
+                    skills.append(norm_name(c["skill"]))
+        except (re.error, KeyError, TypeError) as exc:
+            log(f"routing row error id={row.get('id')} {type(exc).__name__}: {exc}")
+            continue
+        matched.append((row, skills))
+    row_ids = [r.get("id") for r, _ in matched]
+    rows_of, info = {}, {}
+    for row, skills in matched:
+        for s in skills:
+            rows_of.setdefault(s, []).append(row.get("id"))
+            info.setdefault(s, (row.get("id"), row.get("why_here") or "", row.get("label") or ""))
+
+    cands = []
+    for name, reason in card.get("recommended") or []:  # ① 설계자 칸
+        cands.append({"skill": norm_name(name), "source": "designer", "reason": reason, "score": None, "terms": []})
+    for row, skills in matched:  # ② 기준표
+        for s in skills:
+            cands.append({"skill": s, "source": "table", "reason": row.get("label") or "", "score": None,
+                          "terms": list(rows_of[s]), "row": row.get("id")})
+    overlay = {k: v for k, v in (cfg.get("synonyms_overlay") or {}).items() if isinstance(v, list)}
+    for c in score_all(index, query, profile, False, overlay or None, cfg.get("weights") or None, cfg.get("min_score")):  # ③ 검색
+        cands.append({"skill": norm_name(c["name"]), "source": "search", "reason": "", "score": c["score"], "terms": list(c["hits"])})
+    ws = _WORKSPACE_RE.search(raw or "")  # ④ 프로젝트: `Workspace: dir @ <경로>`
+    if ws:
+        for p in cfg.get("projects") or []:
+            if p.get("path_contains") and p["path_contains"] in ws.group(1):
+                cands.append({"skill": norm_name(p["skill"]), "source": "project", "reason": "", "score": None, "terms": []})
+
+    excluded_always = {norm_name(x) for x in cfg.get("exclude_always") or []}
+    already = preloaded_names(raw)
+    shared = shared_names(profile)
+    by_name = {s["name"]: s for s in index.get("skills", [])}
+    seen, kept, excluded = set(), [], []
+    for c in cands:
+        if c["skill"] in seen:
+            continue
+        seen.add(c["skill"])
+        if c["skill"] in excluded_always:
+            excluded.append((c["skill"], "exclude_always"))
+        elif c["skill"] in already:
+            excluded.append((c["skill"], "preloaded"))
+        elif not is_installed(c["skill"], by_name, profile, shared):
+            excluded.append((c["skill"], "not_installed"))
+        else:
+            kept.append(c)
+    chosen = kept[:max(int(cfg.get("max_skills", 2)), 0)]
+    for c in kept[len(chosen):]:
+        excluded.append((c["skill"], "over_max_skills"))
+
+    cap = int(cfg.get("max_load_tokens", 6000))  # SKILL.md 글자/4 합이 상한을 넘으면 뒤에서부터 뺀다
+    if chosen:
+        paths = skill_paths(profile, bool(shared))
+        sizes = [skill_chars(paths[c["skill"]]) if c["skill"] in paths else 0 for c in chosen]
+        while chosen and sum(sizes) // 4 > cap:
+            excluded.append((chosen.pop()["skill"], "over_load_tokens"))
+            sizes.pop()
+    return {"query": query, "row_ids": row_ids, "recs": chosen, "excluded": excluded, "info": info}
+
+
+def build_kanban_context(recs: list, info: dict) -> str:
+    """주입 블록 (설계 §2.3). 줄마다 `- 스킬 (출처: …) — 이유. 이 환경 기준: why_here`."""
+    lines = [BLOCK_HEAD]
+    for c in recs:
+        src = "기준표 %s" % c["row"] if c["source"] == "table" else SOURCE_LABEL.get(c["source"], c["source"])
+        line = "- %s (출처: %s)" % (c["skill"], src)
+        reason = c["reason"].strip().rstrip(".")
+        if reason:
+            line += " — " + ("이 카드: " + reason if c["source"] == "designer" else reason)
+        why = (info.get(c["skill"]) or (None, "", ""))[1].strip()
+        if why:
+            line += ". 이 환경 기준: " + why
+        lines.append(line)
+    lines.append(BLOCK_TAIL)
+    return "\n".join(lines)
+
+
+def kanban_run(extra: dict, profile: str, raw: str, cfg: dict, home: Path) -> None:
+    """kanban 모드 본체. 출력은 arm 이 on/prev 이고 후보가 있을 때만. 장부 rec 이벤트는 arm·후보 수와 관계없이 한 줄."""
+    card = parse_card(raw)
+    task_id = card["task_id"] or (str(extra["kanban_task_id"]) if extra.get("kanban_task_id") else None)
+    if not task_id:
+        log(f"platform=kanban profile={profile} mode=kanban skip=no_task_id")
+        return
+    arm, rules = choose_arm(task_id, cfg, home)
+    index = load_index()
+    if not index:
+        log(f"no index platform=kanban profile={profile} mode=kanban arm={arm}")
+        return
+    sel = kanban_select(rules, card, raw, profile, index)
+    shown = arm in ("on", "prev")
+    session_id = extra.get("session_id")
+    wrote = append_event("rec", {
+        "ts": time.time(), "profile": profile, "task_id": task_id, "session_id": session_id, "arm": arm,
+        "rule_version": rules.get("version"), "query_sha": qhash(sel["query"]), "query": sel["query"],
+        "has_section": card["has_section"], "row_ids": sel["row_ids"],
+        "recs": [{"skill": c["skill"], "source": c["source"], "score": c["score"], "terms": c["terms"], "shown": shown}
+                 for c in sel["recs"]],
+    })
+    log(f"platform=kanban profile={profile} mode=kanban arm={arm} recs={[c['skill'] for c in sel['recs']]} "
+        f"q={qhash(sel['query'])}" + (f" excluded={sel['excluded']}" if sel["excluded"] else "") + ("" if wrote else " ledger=skipped"))
+    if shown and sel["recs"]:
+        print(json.dumps({"context": build_kanban_context(sel["recs"], sel["info"])}, ensure_ascii=False))
+
+
 def main() -> int:
     if "--refresh" in sys.argv:
         ok = fetch_index(timeout=30.0) is not None
@@ -308,6 +696,11 @@ def main() -> int:
     # [닉네임] 은 판정용으로만 떼고, 자동 로드가 없으면 원문 그대로 message_text 로 (그쪽이 한 번만 뗀다)
     auto, rest = split_auto_loaded(re.sub(r"^\s*\[[A-Za-z0-9_.\-]{2,32}\]\s*", "", raw))
     text = message_text(rest if auto else raw)
+    if platform == "kanban":  # kanban 모드(R3): 발동 조건이 모두 맞을 때만. 하나라도 아니면 아래 원래 경로(= skip platform=kanban 로그 후 종료)
+        gate = kanban_gate(profile, extra, raw)
+        if gate is not None:
+            kanban_run(extra, profile, raw, gate[0], gate[1])
+            return 0
     if platform not in ALLOWED_PLATFORMS:
         log(f"skip platform={platform} profile={profile}")
         return 0

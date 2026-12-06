@@ -23,7 +23,7 @@ SKILLS = [
     ("reviewer-bot/kanban-verified-analysis", "profiles/reviewer-bot/skills/software-development/kanban-verified-analysis"),
     ("reviewer-bot/kanban-orchestration", "profiles/reviewer-bot/skills/software-development/kanban-orchestration"),
     ("reviewer-bot/kanban-work-delegation", "profiles/reviewer-bot/skills/software-development/kanban-work-delegation"),
-    ("reviewer-bot/kanban-task-orchestration", "profiles/reviewer-bot/skills/autonomous-ai-agents/kanban-task-orchestration"),
+    # reviewer-bot/kanban-task-orchestration: 12월 초 curator가 .archive 로 보관해 목록에서 뺐다 (스냅샷도 제거)
     # coder-bot/shared-thread-scope-discipline: 11-04 원본이 .archive 로 보관돼 목록에서 뺐다 (스냅샷도 제거)
 ]
 
@@ -106,7 +106,7 @@ def copy() -> None:
         f = DEST / rel
         if f.exists():
             f.write_text(_STUB.format(reason=reason, rel=rel.split("/", 1)[1]))
-    for f in DEST.rglob("*.md"):
+    for f in [*DEST.rglob("*.md"), *DEST.rglob("*.py")]:  # 스킬 안 스크립트 예시 경로도 치환
         t = f.read_text()
         for a, b in PUBLIC_SUBS:
             t = t.replace(a, b)

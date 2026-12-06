@@ -6,7 +6,8 @@
 동작:
   - post_tool_call: 이 세션에서 성공한 skill_view 의 스킬 이름을 기억한다(프로세스 메모리).
   - transform_llm_output: 답변 앞부분의 `🧩 스킬:` 줄에서, 이 세션에서 실제로 로드된 적 없는 이름을 지운다.
-    (이 세션 = 메모리 기록 ∪ 이 프로필 state.db 의 같은 세션 skill_view 기록. 같은 스레드에서 앞서 불러온 스킬은 인정)
+    (이 세션 = 메모리 기록 ∪ 이 프로필 state.db 의 같은 세션 skill_view 기록. 같은 스레드에서 앞서 불러온 스킬은 인정.
+     채널 자동 로드·카드 preload 표지가 첫 user 메시지에 있는 스킬도 실제 로드로 인정)
     남는 이름이 없으면 줄을 통째로 지운다. 바꿀 게 없으면 None(원문 그대로).
   - 오류는 모두 삼키고 None → 원문 그대로 전달 (fail open, hold_stream 안 씀).
 기록: <HERMES_HOME>/logs/skill_label_guard.log (고친 경우만)
@@ -24,6 +25,8 @@ LOG = PROFILE_HOME / "logs" / "skill_label_guard.log"
 LABEL = re.compile(r"^(\s*(?:\*\*)?🧩\s*스킬\s*(?:\*\*)?\s*[:：]\s*)(.+?)\s*$")
 _loaded: dict[str, set[str]] = {}
 AUTO_RE = re.compile(r'\[IMPORTANT: The "([^"]+)" skill is auto-loaded\.')
+# 카드 preload(`--skill`)로 받은 스킬도 실제 로드다 — 첫 사용자 메시지 앞머리에 이 표지가 붙는다 (10 문서 F2)
+PRELOAD_RE = re.compile(r'\[IMPORTANT: The user launched this CLI session with the "([^"]+)" skill preloaded')
 
 
 def _norm(name: str) -> str:
@@ -65,6 +68,8 @@ def _on_pre_llm_call(session_id: str = "", user_message=None, conversation_histo
         for t in texts:
             if isinstance(t, str) and "skill is auto-loaded" in t:
                 _loaded.setdefault(session_id, set()).update(_norm(n) for n in AUTO_RE.findall(t))
+            if isinstance(t, str) and "skill preloaded" in t:
+                _loaded.setdefault(session_id, set()).update(_norm(n) for n in PRELOAD_RE.findall(t))
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -80,6 +85,9 @@ def _db_loaded(session_id: str) -> set[str]:
         # 채널 자동 로드(channel_skill_bindings)로 받은 스킬도 실제 로드다 — 첫 사용자 메시지 앞머리에 붙는다
         for (um,) in con.execute("select content from messages where session_id=? and role='user' and content like '[IMPORTANT: The %skill is auto-loaded%'", (session_id,)):
             out |= {_norm(n) for n in AUTO_RE.findall(um or "")}
+        # 카드 preload 로 받은 스킬도 실제 로드다
+        for (um,) in con.execute("select content from messages where session_id=? and role='user' and content like '%skill preloaded%'", (session_id,)):
+            out |= {_norm(n) for n in PRELOAD_RE.findall(um or "")}
         for (tc,) in con.execute("select tool_calls from messages where session_id=? and tool_calls like '%skill_view%'", (session_id,)):
             for x in json.loads(tc or "[]"):
                 f = x.get("function") or {}
