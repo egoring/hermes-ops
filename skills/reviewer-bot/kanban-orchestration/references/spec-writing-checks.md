@@ -78,6 +78,13 @@ affected arm trains, record it as a pre-registration amendment, not a post-hoc c
 
 Part of "pre-verify the premise before assigning" (SKILL.md, Writing cards).
 
+  Before a card names a third-party download as the source of specific files ("take X from
+  the release zip"), fetch it and list it (`unzip -l`, `tar tzf`, `npm pack <pkg>@<ver>`) and
+  pin the archive sha256 plus the exact inner paths in the card. Release zips, npm packages
+  and repo trees of the same version often ship different file sets (a font's dynamic
+  subset existed only in the npm package), and a card pointing at a missing path costs the
+  worker a block.
+
   For a component borrowed from someone else's code, the premise includes which branch
   actually runs with the mounted assets (manifest fields, Dataset version), not what
   its variable names suggest (recipe: the deadline-reader notes in the
@@ -152,3 +159,11 @@ Part of "pre-verify the premise before assigning" (SKILL.md, Writing cards).
   not the verification, is what a reusable/generalised tool removes. For a generalisation card,
   make byte-identical reproduction of the old artifact (md5) plus the old gate numbers the
   completion criteria, and keep the original scripts untouched as the reference.
+- **Estimating upcoming cards/phases ("작업예상시간")**: take each finished card's wall time from
+  the board DB — `min(started_at)` → `max(ended_at)` over its `task_runs` (includes review rounds;
+  also print coder vs reviewer run sums) — and bucket by card size (small follow-up vs large build).
+  Quote the bucket range and median for a card of the same size; for phases with no comparable
+  finished card (first web/admin build), give cards × large-card range as [추정], say serial vs
+  parallel, exclude user-decision waits explicitly, name the card after which you will re-estimate,
+  and write "모름" for phases gated on external parties (servers, DNS, company input). If the
+  expected finish falls in quiet hours, say the report comes in the morning.

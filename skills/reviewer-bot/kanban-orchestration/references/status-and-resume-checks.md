@@ -31,6 +31,10 @@ advisory pick → ops state (quota, box, active crons, cards) → risks and unve
 file locations. Write it in scratch, not in the repo. In chat, give only the new result and the
 decisions list, plus the `MEDIA:` line.
 
+**Blocked-on-decision cards are the first line of every status answer.** A coder `block` asking for a choice, or a decision card a review run created (`--initial-status blocked`, assignee = you), wakes nobody under `notify`: the whole chain sits behind it for hours while the chat stays silent. In the status batch, select `status='blocked'` cards with how long they have been blocked, open each one's last comment/summary, and lead the reply with them as numbered decisions (options + measured numbers + advisory pick). Own the delay in one line if it went unreported. When a decision lands, record it on the decision card, unblock/complete it there, and re-check that every downstream card's `parents:` now resolves.
+
+**"What do I need to decide?" / "진행상황" after a chain of `notify`-subscribed cards:** several cards may have been approved by review runs while the chat stayed silent, each review ending with its own "결정 필요" / 🟡 list. Pull the last summary of every card closed since your last report in one query (`sqlite3 -readonly "file:<board db>?mode=ro" "select summary from task_runs where task_id='<id>' order by id desc limit 1"` per card) and read the key numbers from the artifacts the summaries cite (e.g. the extraction REPORT). Then reply: per-card one-line verdict with the gate numbers, then ONE numbered decision list merged across cards (each item: what, the measured number, an advisory pick), grouping small 🟡 follow-ups into one "후속 묶음" item, and offer "추천대로" as the one-word way to accept all picks. On "추천대로", record each pick where it lives (decisions file / spec docs) before creating follow-up cards, and say which items you deferred for numbers.
+
 **A card can close without you noticing.** Small cards (a figure script, a doc edit) finish within
 minutes. When the user cancels or changes their mind right after you dispatch, `kanban show` before
 replying: if the card is already done, say so, list the artifacts it left (and that nothing was
@@ -74,6 +78,15 @@ remote job often finishes long before the card closes. Run `kernels status <slug
 downloaded log's gate lines (ERRORS, WEIGHTS md5, PARITY, G, EST_SEC) yourself. Then give the user
 two labelled options, "final check, then submit" (recommended if the agreed condition said so) or
 "submit now", and say which exact words trigger each.
+
+## Pausing for the night / machine shutdown ("노트북 꺼야 돼서 끊을 수 있을 때까지 끊고 기록해둬")
+
+The user is about to power off the host that runs the board's workers. One batch first: `kanban list` minus done, `kanban runs <id>` + `tasks.worker_pid` for each live card, `git status --short` + last commits, `docker ps`.
+1. **A card that started minutes ago: ask or follow the user's word, do not reclaim on your own.** "끊을 수 있을 때까지" can mean "let this one finish"; a reclaim kills a worker that was about to commit cleanly. If he says let it finish, make sure nothing is queued behind it (no ready/todo children) so the board goes quiet after it.
+2. **Shutdown mid-run is recoverable, say how:** the run shows crashed/released on next boot and the dispatcher retries (within `--max-retries`); committed work survives, uncommitted edits stay on disk — check `git status` before the retry overwrites anything.
+3. **Write `<project>/docs/HANDOFF.md`**: stop point + how to check the live card after restart, running containers + their `compose up -d` commands, what is done (paths of deliverables), next steps with the planned card split and the measured estimate range, open company requests, open 🟡. Point "이어서 진행해줘" at this file.
+4. **Move scratch-only artifacts into the project** (summary screenshot decks, build scripts that made the deliverables, probe outputs the next step cites) — scratch is pruned after 24 h idle, which a weekend shutdown exceeds. Comment on the live card to commit them with its docs commit so the tree ends clean.
+5. On the follow-up "진행하는 거 있나": re-run the batch (list, runs, worker pid alive, `git status` empty, last commits) and answer "safe to power off" or what is still live; containers stopping with the host is fine.
 
 ## Completion notices for work already reported
 

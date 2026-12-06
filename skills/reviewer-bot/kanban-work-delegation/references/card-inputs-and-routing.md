@@ -74,6 +74,8 @@ Every card body needs:
   check that every item can be answered in every configuration. An item a mode cannot
   answer by structure turns a faithful card into a false failure; for example, a count over
   a whole table cannot work in a top-k retrieval mode.
+- **Recompute any expected set or count a card copies from a design doc by applying the doc's own rule to the raw records.** A replay expectation such as "these 5 cards block, the other 8 allow" can be derived by eye from the largest cases, so it misses small cases that the rule also catches (2–6-line patches to a watched `scripts/` file). When that happens, a faithful implementation fails the test, or the worker bends the rule until the test passes. Print the per-item evidence (paths, counts) next to each expected verdict before writing the card.
+- **Read a repo script's argument handling before you run it, even with `--help`.** A script without argparse treats `--help` as a normal run. One sync script ran a full snapshot copy into the repo that way. Run only the documented check flag, and put "only with `--check`" in the card's ban list.
 - **Run every code or command template you write into a spec exactly as written before posting it.**
   This covers prompt patterns the shipped artifact will show a model, snippets the worker must
   insert verbatim, and replacement blocks. Copy the block out of the card file, swap only a temp

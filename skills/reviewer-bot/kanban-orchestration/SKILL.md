@@ -84,10 +84,17 @@ flips" while margins actually moved on 51/52 games).
 ## Writing cards
 
 - **Design → implementation pair, in order.** Create the design card assigned to yourself with the
-  spec body, `complete` it with a one-line result, then create the coder card with
+  spec body and `--initial-status blocked` (a `ready` card assigned to yourself can be claimed by the
+  dispatcher and spawn a reviewer run on a card you are about to close), `complete` it with a one-line
+  result, then create the coder card with
   `--parent <design_id> --max-retries 4 --workspace "dir:<repo>"`, reusing the same body file. The
   body must end with the request-review loop and `--reviewer reviewer-bot` spelled out. Finish with
   `kanban show <coder_id>` and confirm it reads `ready`, `assignee: coder-bot`, `parents: <design_id>`.
+- **New project with no folder or board yet:** ask once; if the user then says to proceed without
+  answering, create `~/project/<slug>/` (`docs/`, `data/`) and
+  `hermes kanban boards create <slug> --name "..." --default-workdir <abs path>`, and report both as
+  defaults he can change. After creating a card on a fresh board, check `kanban runs <id>` ~30–60 s
+  later to confirm the board's dispatcher picked it up before telling the user it is running.
 - **Pre-verify the premise before assigning.** Confirm the data/files the card depends
   on actually exist and have the shape you assume, and that a worker is allowed to run every
   step (no kanban CLI writes, no `hermes update`; see `references/worker-limits-and-test-boards.md`).
@@ -95,7 +102,10 @@ flips" while margins actually moved on 51/52 games).
   Premise checks for borrowed components and for label mappings reused on a new data release: `references/spec-writing-checks.md`.
 - **Subscribe intermediate coder/helper cards with `--delivery-mode notify`** (user rule 10/27):
   their review is done by the kanban review worker, and a wake on `review_requested` cost 36% of
-  Discord spend. Use `wake` only for cards needing a user decision, a phase's final card, and fable.
+  Discord spend. **Decide the mode together with your reply wording:** if the reply about these
+  cards will say "결과 나오면/리뷰 끝나면 알려 드리겠습니다", subscribe at least the chain's last card
+  `notify+wake` (see Notification routing); otherwise write "보드 알림이 이 스레드로 옵니다". A batch
+  of notify-only cards plus a promise to report is exactly how a whole chain finished unreported. Use `wake` only for cards needing a user decision, a phase's final card, and fable.
   Wake kinds are fixed in code (upstream #136614).
 - **Embed expected reproduction values** (exact means, per-seed deltas, counts) and say
   "if these don't reproduce, the implementation is wrong — stop and report". This turns
@@ -148,6 +158,10 @@ flips" while margins actually moved on 51/52 games).
 - There is no `kanban subscribe`; it is `notify-subscribe`. `--chat` is **ambiguous**
   (`--chat-id` vs `--chat-type`) and `--platform` is required, so the working form is
   `notify-subscribe <id> --platform discord --chat-id N --thread-id N`.
+  For a Discord thread both ids are the thread id (the session source's thread id; also
+  `chat_id` in `runtime/active_sessions.json`); add `--chat-type thread --guild-id <guild>
+  --notifier-profile <self>`. Copy the guild id from an existing row in another board's
+  `kanban_notify_subs` (`delivery_metadata`) rather than guessing.
 - **Never `--parent` a new card to a card that is (or will stay) `blocked`** unless a cron or a person will complete that card (the box-down gate pattern above). A child waits in `todo` with `dependency_wait parent_not_done` until the parent completes, so hanging a follow-up (e.g. a diagnosis card) off a deliberately blocked card strands it forever. Use `--parent` only for real "start after X finishes" ordering; for context, name the related card in the body. If it already happened: `kanban unlink <parent> <child>` and confirm `show` reads `ready`.
   Box-down gate pattern: `references/shared-boxes-and-resources.md`.
 - **Repeated blocks trip a circuit breaker** (`failure_limit`, default 2) and route the
@@ -167,8 +181,10 @@ flips" while margins actually moved on 51/52 games).
 - `notify` / `notify+wake` post the **worker's raw summary** into the chat.
 - `wake` wakes you only — you read the board and report in your own voice. Use this when
   the user wants the reviewer, not the worker, speaking.
+- **When the user asks to be told when a card finishes ("끝나면 말해줘"), or you write "결과 나오면 알려 드리겠습니다" yourself, subscribe `notify+wake`, not `wake` or `notify` alone.** A `notify`-only subscription never wakes you, so a promised follow-up silently does not happen: a whole chain of cards finished hours earlier and the user had to ask "진행상황" to learn it. With `notify` (the default for intermediate cards) say "the board notice will land here" instead of promising a report. A wake-only subscription has also silently failed to reach the thread. With notify+wake the raw line at least lands and the wake lets you follow up with your recomputed figures. If the user asks "is it ready?", run `kanban show <id>` and `kanban runs <id>` before you answer, and include any follow-up cards the review run created (`children:`).
 - Set `--notifier-profile` to your own profile so delivery is owned by you.
 - **Subscribe the chat the user is in now**, not an earlier card's thread (`references/notify-token-budget.md`).
+- **When the project's work moves to a new thread, repoint its crons too.** A cron created with `deliver: origin` posts to the thread it was created in, so watchers and reminders keep landing in the old thread. List the project's jobs, `cronjob_manage update deliver=discord:<thread_id>:<thread_id>` on each (including one-shot future reminders), and check the returned `deliver` field.
 
 ## Check the card itself before acting on it
 
@@ -231,7 +247,7 @@ kills the worker's in-flight fix and burns a retry). Say so in a comment and mov
 
 - Final check / fable opinion / checker-model design (only when asked; the checker does not decide): `references/fable-handoff.md`.
 - "Decide yourself until morning", overnight submits, "act now": `references/overnight-autonomy-and-quiet-hours.md`.
-- "Is anything running?", resume, "did we miss anything?", ship before close: `references/status-and-resume-checks.md`.
+- "Is anything running?", resume, pause before a machine shutdown (handoff file, let-it-finish vs reclaim), "did we miss anything?", ship before close: `references/status-and-resume-checks.md`.
 - Benchmark statistics, experiment design: `references/statistical-hygiene.md`.
 
 ## References
@@ -248,9 +264,9 @@ Load: `skill_view(name, file_path="references/<file>.md")`.
 - `references/notify-token-budget.md` — read when choosing wake vs notify or auditing token cost.
 - `references/overnight-autonomy-and-quiet-hours.md` — read when decisions are delegated overnight or quiet hours are lifted.
 - `references/parking-external-waits.md` — read when a card must wait on an external job.
-- `references/queue-and-dependency-edits.md` — read when inserting, reordering, holding, retiring or rewriting live cards.
-- `references/review-cli-quirks.md` — read when a reviewer run and the chat both act on a card.
-- `references/shared-boxes-and-resources.md` — read when cards share a box/quota/repo/RAM or a box goes dark.
+- `references/queue-and-dependency-edits.md` — read when inserting, reordering, holding, retiring or rewriting live cards, or before editing a shared doc a running card measures against.
+- `references/review-cli-quirks.md` — read when a reviewer run and the chat both act on a card, or a blocked card must go to review after a user override.
+- `references/shared-boxes-and-resources.md` — read when cards share a box/quota/repo/RAM, a box goes dark, or a GPU plan exceeds the remaining the remote platform weekly quota.
 - `references/spec-writing-checks.md` — read before writing a spec or a resume/restart instruction.
 - `references/stall-watchdog.md` — read when an approved mechanical handoff might stall between turns.
 - `references/statistical-hygiene.md` — read when judging or designing benchmark/experiment work.

@@ -1,5 +1,13 @@
 # Web dashboard as a service
 
+## Contents
+
+- The inherited-web-dist trap
+- Verify the served bundle, not just the status code
+- Watching fleet work live
+- Autostart via launchd
+- Building a project-centric view on top of Hermes data
+
 ## The inherited-web-dist trap
 
 When the Electron desktop app is running it exports `HERMES_WEB_DIST` pointing at its own packaged

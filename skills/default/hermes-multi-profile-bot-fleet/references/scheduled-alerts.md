@@ -1,5 +1,15 @@
 # Scheduled alerts without token cost
 
+## Contents
+
+- Use no_agent cron for anything a script can decide
+- Delivering an alert to the user's desktop
+- Moving ops alerts to a dedicated alert channel
+- Edge-triggered, not level-triggered
+- Standard fleet automation set
+- Measure before claiming a threshold
+- Usage/cost reporting spans profiles
+
 ## Use no_agent cron for anything a script can decide
 
 A cron job with `no_agent=true` plus `script` runs the script on schedule and delivers its
@@ -19,6 +29,88 @@ timeout does raise an error notice.
 
 When the job posts to a chat platform itself (its own HTTP call), keep `deliver='local'` so the
 scheduler does not also echo the stdout into a channel.
+
+A pipeline job whose script prints a summary on every run (hourly collector, nightly submitter,
+checker) must not be registered with `--deliver <discord>`: each run's stdout becomes a channel
+message — 24 a day for an hourly job, inside the user's 23–09 quiet hours, and "STOP"/skip lines
+count too. Register such jobs `--deliver local --failure-deliver <discord target>` and send only
+the human-facing report (weekly summary) to the channel. Failure notices bypass quiet hours, so
+night-scheduled jobs alert at night when they fail. Check every registration line in a runbook
+for this before activation, and run each wrapper once by hand to see what it prints.
+
+## Delivering an alert to the user's desktop ("알림은 여기로")
+
+In the Hermes app a cron job's `origin` delivery to a local/desktop chat is a history NOTE: it is
+injected into the agent's next turn and does not show up live on the user's screen. The
+`Cronjob Response` block you receive is not proof the user saw anything — never report "도착
+확인" from it. Say this BEFORE re-pointing anything when the user asks for alerts "here": the
+route that is both visible and confirmable is a Discord channel (the user can see the test
+message; a Mac banner can't be confirmed from here — `screencapture` needs Screen Recording
+permission). Recommend a dedicated Discord alert channel (next section) as the default and offer
+the Mac banner only as an extra. If you add one anyway, have the script raise a macOS
+notification itself and keep the chat note as the record:
+
+```python
+def _mac(title, body):  # same pattern as hermes-hub notify.py
+    s = f'display notification {json.dumps(body[:200])} with title "Hermes" subtitle {json.dumps(title[:80])}'
+    subprocess.run(["osascript", "-e", s], check=False, capture_output=True, timeout=10)
+```
+
+Give the script a `--test-mac` flag and ask the user whether the test banner appeared:
+`osascript` exits 0 even when Notification Center permission hides it.
+
+Re-pointing an existing job to "this chat": `origin` is stamped only at CREATE from the creating
+session's env, and `update deliver=origin` does not re-stamp it (the job keeps the old chat, or
+falls back to the home channel when it has none). Create the job anew from the target chat
+(omit `deliver`), check `origin.chat_id` in `cron/jobs.json` equals this session's id, then remove
+the old job. A chat-bound alert keeps going to that chat after the user moves to a new session —
+note that in the handoff memo.
+
+To test a send-once alert without waiting for a new hit: back up its state file, drop one
+already-alerted id, `cronjob_manage(action='run')`, then diff the state against the backup (the
+run re-adds the id) and delete the backup.
+
+If the user can't confirm the banner, revert to Discord immediately: flip the script default back
+to sending (opt-out flag like `--no-discord`), set the cron `deliver` back to `local`, send one
+Discord test message, and ask them to confirm it arrived.
+
+When two alert sources overlap (e.g. a hub "long thread cost" alert and a session-bloat watch),
+don't silence one on Discord in favour of an unconfirmed Mac banner. The real complaint is usually
+alerts cluttering the chat channel. A dedicated alert channel removes it, and the two alerts use
+different criteria (cumulative $ vs per-call context), so they rarely fire together. If you do
+build a per-alert toggle, default it to the old behaviour. When the reason for it goes away, save
+the diff to a `.patch` in the backup dir (`git apply --check` it), `git checkout` the files, and
+remove the env line rather than committing dead code. launchd jobs that source an env file on
+every run pick changes up without a reload.
+
+## Moving ops alerts to a dedicated alert channel
+
+Recommend it once automated alerts share the user's chat channel with bot conversations. The
+benefits are a clean chat, separate notification settings per channel, and alerts you can look
+back through. Steps:
+
+1. The user creates a private text channel, grants send + read-history to every bot that will
+   post there (the script-sender bot plus each profile whose cron delivers there), and pastes the
+   ID.
+2. Verify the ID with each bot's token: `GET /api/v10/channels/<id>` should return `type 0`, the
+   expected `name`, and the fleet's `guild_id`. This catches a guild or category ID pasted by
+   mistake. Never print the tokens.
+3. Inventory every sender of the old channel before editing:
+   `grep -rln <old_id> ~/.hermes/scripts ~/.hermes/profiles/*/scripts ~/.config/hermes-hub`.
+   Shared sender modules can have per-script duplicate constants. Then walk every profile's
+   `cron/jobs.json` (default + `profiles/*/`) for `deliver` AND `failure_deliver` containing the
+   old ID. Leave project-specific watchers (one competition's stall watch) where they are.
+4. Back up all touched files and each `jobs.json` into one dir. Change the constants and the hub
+   env, then run `hermes -p <bot> cron edit <id> --deliver discord:<new>` or
+   `--failure-deliver discord:<new>` per job.
+5. Re-walk the jobs and re-grep. The old ID must be gone except in the deliberately kept senders.
+   Then send one test message per sending bot (`_notify.send` for the script path, a direct
+   `POST …/messages` with `allowed_mentions.parse=[]` for each cron bot, `hub_agent.notify --test`
+   for the hub) and ask the user to confirm the count that arrived.
+6. Keep the channel out of every profile's `allowed_channels` (send-only, so the bots don't react
+   to replies there). No gateway restart is needed: scripts and the hub re-read their config on
+   every run, and cron delivery reads `jobs.json` at fire time. Record the new ID in memory and
+   the handoff memo.
 
 ## Edge-triggered, not level-triggered
 
@@ -86,7 +178,7 @@ key the gateway reads (`hermes_constants.resolve_reasoning_config`); add `--forc
 
 Test each before scheduling, and report the tests:
 - **Watcher.** The first run must save a baseline and send nothing, and long-standing blocked tasks count as baseline, or the first run floods the channel. `--dry-run --since-id <past id>` must replay known past crashes. A second real run must print "nothing new". Run `save_evidence` on a real past crash into a scratch dir and check the three sections. Send one real test message, then `cronjob_manage(action='run')`.
-- **Backup.** Time one real run and note its size. Extract `kanban/boards/<b>/kanban.db` from the zip and run `pragma integrity_check` plus a task count. Simulate failure by putting a fake `hermes` that exits non-zero first on `PATH`, against a copy of the script with a scratch output dir, and confirm the alert fires.
+- **Backup.** The wrapper must not alert on the benign race where a file vanishes mid-archive: `hermes backup` exits non-zero with `Archive kept, but N file(s) could not be added` + `[Errno 2]` lines when a cron prunes its `cron/output/*.md` during the run, yet the zip is complete. Treat rc as 0 only when that line is present AND every visible error line is `[Errno 2]`, under any path; any other error, such as a permission error or `SQLite safe copy failed`, still alerts. Do not limit the check to `/cron/output/`. Files also vanish from `logs/process-output/proc_*.log|.exit`: one run while the Mac was awake had 78 of them. The CLI shows only 10 error lines and then `... and N more`, and a cron alert that shows only the tail hides the line that caused the failure. Write the full output to `last_run.log`, and wrap the run in `caffeinate -i`. If the Mac sleeps mid-run, the archive spans hours and collects more vanished files. Prune is skipped on any archive with errors, so a week of incomplete runs piles zips beyond `-k`; check the zip count. Fix: prune in the wrapper after a success verdict. Run `ls -t "$OUT"/hermes-backup-*.zip | tail -n +8 | while read z; do rm -f -- "$z"; done`, then `unzip -tq` the newest zip. Check the job's last 7 output files for `Status: script failed` before trusting "silent = fine", and replay the fix against the stored failing log. Time one real run and note its size. Extract `kanban/boards/<b>/kanban.db` from the zip and run `pragma integrity_check` plus a task count. Simulate failure by putting a fake `hermes` that exits non-zero first on `PATH`, against a copy of the script with a scratch output dir, and confirm the alert fires.
 - **Effort watch.** On a scratch board, create a task `--initial-status blocked`, set xhigh →
   `--dry-run` must show 🎚; `unblock`, wait for `done`, real run must send 🎚 + ✅ (and the
   session row shows `xhigh`). Flip one bot's default with `config set … --force` and back → two ⚙️
@@ -96,8 +188,9 @@ Test each before scheduling, and report the tests:
 
 `hermes backup` already excludes the code checkout, venvs, `node_modules` and profile
 `cache/` except media/citations. A profile whose `du` shows tens of GB (usually
-`cache/scratch`) still backs up to about 200 MB in about 10 s, so measure one run instead of
-estimating from `du`.
+`cache/scratch`) backs up far smaller than `du` suggests; the zip grows mainly with the profiles'
+`state.db` files (1–1.5 GB DBs on two bots gave a ~1.5 GB daily zip, ×7 kept ≈ 11 GB), so measure
+one run and the `~/.hermes-backups` total instead of estimating from `du`.
 
 ## Measure before claiming a threshold
 

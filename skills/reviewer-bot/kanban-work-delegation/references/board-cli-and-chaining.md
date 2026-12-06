@@ -55,7 +55,9 @@ CLI shape traps (they fail loudly but waste a round-trip each):
   board while lines are missing. Write the body to a file and pass `"$(cat file)"`, or drop
   backticks entirely. After posting a long instruction, re-read it with
   `hermes kanban show <id>` and confirm the paths survived.
+  If a Korean comment fails with `'utf-8' codec can't encode characters ... surrogates not allowed`, the shell-tool argument was mangled before it reached the CLI; emoji such as 🔴 in the inline text are the usual trigger. Write the text from Python with `open(p,'w',encoding='utf-8')`, then run `comment ... "$(cat p)"`. In a `;`-chained command the failure only shows on the last line, so check every `&& echo ok` marker before reporting the comment as posted.
 - `create --workspace` wants `dir:/abs/path` (or `scratch` / `worktree:<path>`).
+- **Cloning a previous iteration's card bodies (v6 → v7) by string replacement:** after the replacements, assert that no old-iteration token is left: the bundle number, kernel and dataset slugs, card ids and the checkpoint rule. Print the lines that still match. Then rewrite the rules that changed in substance, such as the start condition, the checkpoint rule and the quota floor, instead of only renaming them. A missed token ships a card that builds or checks the old artifact; one plain-text replace left the old bundle number in a checklist line and in the review command.
 - `--project <slug>` links a card to a Hermes project (worktree anchoring); it is not a board
   selector. An unknown flag makes the
   command print usage and exit **without creating anything**, so a pipeline that greps the
@@ -74,6 +76,7 @@ CLI shape traps (they fail loudly but waste a round-trip each):
   tests) is the reason. Chain the new chain behind whatever card is still running or in
   review, and say in the reply that nothing runs in parallel.
   When he later asks "동시에 진행하는 방향은?", parallelise only the cards that share **none** of these: the git repo or workspace, docs both edit (OPS, work log), the host test suite or CLI, a container rebuild, and each other's inputs or byte-identical baselines. A card working in a separate folder outside the repo (a blind-pack generator) usually qualifies. Cards that edit the same converter or ops doc do not. To move it: `unlink <chain parent> <card>`, then `link` every parallel branch into the downstream gate (`link <A> <gate>`, `link <B> <gate>`). Confirm with `show <gate>` → `parents`. Comment the isolation rules on the freed card ("do not rely on project ingest or tests while code is changing"). In the reply, show the new graph and give for each serial pair the concrete resource it shares.
+- **Run `show <parent>` → `status` and `runs <parent>` right before every `create --parent`, even when the parent was running a few minutes ago.** A parent that has already reached `done` (including "approved: gate missed, user decision needed") leaves the new child `ready` at once. A child whose body says "if the parent failed, do nothing and complete" then gets claimed and closed as a no-op within seconds, so the chain you meant to stage is spent. If the parent ended on a missed gate, create nothing. Present the decision first, and build the chain only after the user picks an option. Use `--initial-status blocked` if the cards must exist before that.
 - **Split a new experiment into a CPU prep card and a GPU run card when the single GPU is queued.** The prep card (data download, filtering, pool build) gets no parent and starts at once. The run card gets `--parent <prep> --parent <GPU predecessor>`, then `link <run> <downstream consumer>`. One card with both steps would sit in `todo` behind the GPU queue, idling hours of CPU work that blocks nothing.
   The mirror case also needs a split: a short GPU step (feature extraction, a probe) followed by a long CPU judge. If you link the next GPU card behind the whole card, the GPU sits idle for the entire CPU judge. Make the GPU step its own card, gate the next GPU card on that card only, and hang the CPU judge card off it as a side branch.
 - **To insert a card into an existing chain** (a new step must run before a queued child):
@@ -124,7 +127,8 @@ CLI shape traps (they fail loudly but waste a round-trip each):
 
 - A `todo`/`blocked` card can be re-scoped in place with `hermes kanban edit <id> --title
   ... --body "$(cat file)"` and re-routed with a comment + `unblock`, instead of archiving
-  and recreating it (keeps subscriptions and history).
+  and recreating it (keeps subscriptions and history). `edit` has no `--body-file` flag.
+  **Releasing an unassigned design-only card ("설계만" → "해보자"): `edit` the amended body, `show | grep` the amendment, and only then `assign`.** Assigning a `ready` card dispatches it within seconds, so an `edit` that failed earlier in a `;`-chained command leaves the worker running the stale body. Chain with `&&` and put `assign` last.
   **Fold requirements added to a queued card into its body with `edit`; do not leave them
   as comments.** Before every `comment` on a `todo`/`scheduled` card, ask whether it changes what the worker must build, measure or judge. If it does, use `edit`. Comments are only for notes that change none of those: a status note, a context link, or a user decision that is already in the body. Workers implement the body and skip comment-only items, typically the
   side-file edits such as an ops doc. This includes a user change of the card's objective

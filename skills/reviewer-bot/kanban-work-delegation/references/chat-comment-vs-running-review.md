@@ -50,6 +50,10 @@ second copy. Two copies compete for the CPU, and a foreground shell call can hit
 timeout. Wait for the dispatched verdict instead, and reproduce its claim afterwards with
 a cheap targeted probe (e.g. a tiny fixture for the one function in question).
 
+The dispatcher usually claims the review run about a minute after `review_requested`. A `runs`
+check at the start of a wake-up review that showed only the implementer's run is stale by the
+time your verification ends; re-run `runs <id> | tail -2` right before deciding between
+`comment` and a transition.
 While that dispatched review run is live, `hermes kanban complete` from the chat is usually
 refused ("a live worker is running it"). Post your verdict as a `comment` (severity-tagged, with the
 numbers you reproduced) and let the dispatched run close the card. Do not `--force` or

@@ -1,6 +1,6 @@
 ---
 name: kanban-verified-analysis
-description: "Use when running kanban analysis cards via worker bots."
+description: "Use when running or reviewing kanban cards via worker bots."
 version: 1.0.0
 metadata:
   hermes:
@@ -36,6 +36,8 @@ Real failures this caught:
 - a claimed "no effect" that was actually "effect present, outcomes unchanged"
 
 Report results in your own voice with your own numbers. Never relay worker text verbatim.
+
+Reviewing an implementation card (aggregator/kernel): also run the lenses in `references/implementation-review-lenses.md` (wrong-default path of a generalised parameter, old-vs-new output via a $TMPDIR worktree, kernel time-guard arithmetic, committed outputs that must re-run, verifying an A/B verdict via the discordant tasks, comment-only when a review worker is running).
 
 When a reported hash differs from yours, check the algorithm before calling it a change: a
 worker's `shasum` (SHA-1 default) vs your `shasum -a 256` gives different prefixes for the
@@ -217,6 +219,8 @@ Bulk LLM labelling (pilot gate, session-length limits against compaction drift, 
 relabels, drift detection by position, one-shot gold evaluation) is covered in
 `references/llm-labelling-workers.md`.
 
+- references/web-perf-probes.md — read when a design needs Lighthouse/font-weight numbers for unbuilt variants or the dev stack is down.
+
 A note you already hold that flags a signal as suspect (e.g. "this status can be a false
 positive") is a mandatory check before building a diagnosis on that signal — skipping it is
 how a headline cause ends up refuted by the consultant instead of by you.
@@ -236,6 +240,7 @@ A verification log that only ever catches the worker is not measuring itself.
   feature distribution doesn't match production, stop and report before sweeping"). This gate
   correctly halted a run that would otherwise have produced meaningless numbers.
 - Forbid editing originals; require new files. Require `ls`/`diff` output as evidence in reports.
+- **Before writing a gate that forbids or requires specific visible text or values, grep the project's decision log for earlier user decisions on the same element.** A gate like "phrase X = 0" that contradicts a recorded decision ("keep the X placeholder") forces the worker to silently pick one side, and the review then hands the user a conflict you created. Cite the decision in the gate or ask the user to revise it first.
 - **Give every arm of an A/B its own positive control.** A treatment that removes something
   (an isolation flag, a feature, a dependency source) can also remove what the measurement
   needs to run: one "no inherited packages" arm had no test runner, so it failed 47/47 and the
@@ -310,6 +315,12 @@ Card rules for tiers 2–3:
 - When a decision lands on a card that is in `blocked` (the user picks an option),
   comment the decision first and then `unblock`. Unblocking first lets the dispatcher spawn
   a worker that reads the old comments and blocks again.
+  - If the implementation is already finished and the decision only accepts a missed
+    criterion (`사용자 결정(override)`), send it straight to review: `request-review` is
+    refused while the card is `blocked`, so run `unblock <id> && request-review <id>
+    --reviewer <reviewer> --summary ...` as one command (no worker is live, and back-to-back
+    leaves the dispatcher no window to respawn the implementer). Put the override in the
+    summary so the review records the miss instead of rejecting on it.
 - **Run cards in parallel only when their write sets are disjoint.** The serial chain is just your `link` order; the dispatcher has no per-assignee limit. A card that only creates new files (data sets, check scripts) can run beside an engine card, provided it does not touch the shared modules, the build/check config or the live DBs, and it defers checks that need the unfinished feature to a later card. Keep cards that edit the same core modules serial, because two coding sessions on one file lose edits. Expect side effects anyway, such as a new script tripping a repo-wide guard test, and re-run the full suite after the parallel batch lands.
 - `--board` is not a global flag; switch with `hermes kanban boards switch <slug>`.
 - **Wake crons for long queues must key on a sentinel line, not on process absence.** A

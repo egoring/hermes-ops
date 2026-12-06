@@ -1,5 +1,15 @@
 # Gateway resource usage (macOS launchd)
 
+## Contents
+
+- Measure correctly
+- The osascript wrapper
+  - Removing the wrapper by hand (only if updating is not possible)
+  - Consequences to tell the user
+- Whole-machine battery / CPU triage
+- "Can this Mac run the fleet 24/7?" — host capacity check
+- Docker disk cleanup
+
 Use this when the user asks whether a topology change saved CPU or memory, or when an idle gateway seems to cost more than it should.
 
 ## Measure correctly
@@ -14,6 +24,8 @@ Use this when the user asks whether a topology change saved CPU or memory, or wh
 - **Do not divide cumulative CPU time by elapsed wall time.** Elapsed includes system sleep, when nothing runs, so the average comes out too low. Compare deltas between two measurements taken while the Mac is awake. Check sleep windows with `pmset -g log | grep -E "Sleep  |Wake  "`.
 - **Take a before-number before changing topology.** Otherwise before-vs-after is an estimate. Say so if you did not take one.
 - An idle Python gateway is about 200–250 MB RSS and about 0–0.5% CPU. Merging N gateways into one saves roughly (N−1) × RSS in memory. The CPU saving is negligible, because idle gateways only heartbeat.
+- **Measuring from the desktop chat:** the chat's agent loop runs inside the gateway process (your terminal's parent is the gateway pid), so measure inside one terminal call — `t1=$(ps -o time= -p $G); sleep 60; t2=…` with zero kanban workers. Your turn is blocked on the tool for that minute, so the delta is the gateway's real idle cost; don't discount a high number as "my own chat". Record thread count and idle wakeups alongside (`top -l 2 -s 5 -pid $G -stats pid,cpu,threads,idlew`) and keep the number as the baseline for later comparisons.
+- **Separating the desktop app's share:** the Hermes app keeps connections to the gateway while open, so an idle number taken with it running cannot tell app polling from gateway-internal cost. Schedule a one-shot zero-token probe at night (`hermes cron create "0 3 * * *" --repeat 1 --script gateway_cpu_probe.sh --no-agent --deliver local --catch-up off`) that appends 3 × 60 s samples to `~/.hermes/logs/gateway_cpu_probe.jsonl` (cpu_pct, threads, ESTABLISHED tcp, app running yes/no via `pgrep -f Hermes.app/Contents/MacOS/Hermes`, kanban workers, load) and prints nothing. Test it first with a 5 s copy writing to a test file (stdout must be empty). Ask the user to quit the Hermes app (⌘Q) before bed and keep the Mac awake on power — the bots keep running (launchd gateway), and a sleeping Mac skips the run with catch-up off.
 
 ## The osascript wrapper
 

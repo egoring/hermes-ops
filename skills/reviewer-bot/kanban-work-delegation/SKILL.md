@@ -74,6 +74,8 @@ hermes kanban assignees         # which profiles exist and their on-disk status
 hermes kanban show <task_id>    # body, comments, events, runs, latest summary
 ```
 
+Right before every `create --parent`, run `show <parent>` → `status`. A parent that has already reached `done` (even "approved: gate missed") makes the child `ready` at once, and an outcome-gated child closes itself as a no-op within seconds. A parent that is `running` or in `review` can reach `done` between your check and your create. So **do not pre-build an outcome-gated chain** ("TPU if D1 passes, then GPU if T1 passes"): read the parent's verdict first, then create only the next card. Pre-built children still need a user approval when they would run; it is safer to create them when the approval is given. Once the user has explicitly pre-approved the conditional step ("T1이 PASS면 X를 해줘"), creating it under the still-running parent is fine. Make its first step a check of the parent's verdict and review approval, with "otherwise complete as 'parent missed, not run'", and record the approval on the decision card.
+
 Before any `create`, `link`/`unlink`, `edit`, `comment`, `block` or `schedule`, read
 `references/board-cli-and-chaining.md`: CLI shape traps (group `--board` flag before the
 subcommand, positional comment text, one uniquely-named body file per card, ids from `--json`),
@@ -94,6 +96,8 @@ Helper-bot vs coder-bot routing pitfalls: `references/worker-routing.md` and the
 section of `references/card-inputs-and-routing.md`.
 
 ### 3. Write the card so it cannot be satisfied by prose
+
+**Before creating any card whose file list includes AGENTS.md or SOUL.md, take that line out.** A worker cannot pass the protected-file approval. Its card would loop through block and then triage. Put the exact sentence in your reply instead (`references/protected-files-and-triage.md`). This user prefers to approve the edit through the per-write approval window rather than type it himself. Once he agrees, apply the sentence with `patch` from the chat session, read the line back, and check `git ls-files`: a git-excluded AGENTS.md has nothing to commit. Leave the card only its non-protected files, and archive any copy that has already landed in `triage`.
 
 Every card body needs real background numbers, numbered deliverables with artifact paths, exact
 expected values with a stop-and-report self-check, a ban list, explicit permission to conclude

@@ -1,0 +1,199 @@
+# Operator workflow: bot tasks, health checks, reporting details
+
+Moved verbatim from SKILL.md. Read when acting on blocked/delegated kanban cards, running a full health check, subscribing to card completion, or reviewing outside advice/articles.
+
+## Resuming from a handoff memo ("00_현황.md 읽고 이어서")
+
+The memo is a claim list, not state. Before doing any of its next steps:
+0. In the FIRST check batch, before your first reply, check whether THIS chat is the new session
+   the memo's "지금 / 사용자" rows ask for (this
+   session's first user message in `state.db` `messages` = the memo's resume phrase), and look for
+   the artifacts those rows produce (e.g. `<project>/docs/세션인계_<date>.md` with mtime). If they
+   exist, mark the rows done in the memo — re-listing finished user steps as to-dos makes the user
+   answer "이미 했는데?".
+1. Re-check every row of its status table in ONE batch against live state: `git status -sb` +
+   `git log --oneline -3` per repo (and `git remote -v` — a repo with no remote is "local only",
+   not "unpushed"), uncommitted changes the memo doesn't mention, PIDs via `lsof -t
+   ~/.hermes/gateway.sock` + `ps -o etime`, cron/state files it cites.
+2. For the next dated judgment in the memo, open the logs it will use now and check their
+   schema/location (see `agent-change-impact-evaluation` → Pitfalls) so the plan is feasible
+   before the date arrives; write the interim counts into the memo.
+3. Fix the memo in place (patch tool) — corrected row + evidence command; mark unknowns 미확인.
+4. Split remaining items into user-only (new chats, Discord threads, restarts) vs yours; run the
+   gate (leak scan) for anything pending a push, then ask ONCE with the exact commands. On
+   "진행해줘", execute, verify (`git status -sb` == origin), and update the memo row again.
+
+## Operator vs bot work split — acting on bot tasks
+
+The reviewer bot also unblocks and re-scopes tasks on its own. Before the operator acts on a blocked task, read the events and comments that came after the block: `hermes kanban --board <b> show <id>`, or `task_events` with `id >` the block event's id. It may already be unblocked and running under a new comment that overrides the body (e.g. "write a draft, not the file"). If the operator acted anyway, report the overlap and reconcile the two outputs; do not re-run `unblock`.
+When a card blocks on "the design and the data disagree, decide A/B", re-check the bot's evidence
+yourself (read-only `state.db`/`task_events`) before relaying the choice, then deliver the user's
+decision as `hermes kanban --board <b> comment <id> "사용자 결정: …"` followed by `unblock` — the
+resumed run reads the comment as the newest instruction.
+When the user has delegated a build ("끝나면 알려줘"), decide purely technical blocks yourself —
+e.g. the spec's test input is impossible (stored data is post-transform) and the bot proposes an
+equivalent input with the expected values unchanged, or an existing test breaks only because of
+the card's intended new behavior and the bot proposes a one-line test fix (grant exactly that
+line, nothing else) — with a rationale comment + `unblock`, and report it afterwards. Still escalate anything that changes scope, rules, expected values, or
+activation. For routine "handed off / completed" notices during a delegated build, reply with a
+one-to-three-line status, not a full report; save the full write-up for the end.
+The reviewer spawns follow-up cards from its 🟡 findings (and separate bug cards from inside a
+review — check `created … by` / `creator_task_id` in `show`): after each completion, find new cards
+(`kanban list | grep -v done`) and `notify-subscribe` them, since only subscribed cards report back.
+When follow-ups keep multiplying (several per bundle, the same component re-hardened twice), propose
+ONE freeze rule and, on the user's OK, post it as a comment on EVERY still-open card of the bundle
+(reviewers read card comments at review time): 🔴 → reject to the same card as usual (round cap
+unchanged); 🟡/🟢 → don't fix, list at the end of the review summary as `[통합검증 이월] n. issue —
+how to check`; out-of-scope must-fix → `kanban_block` with the reason (user decides), never a new
+card. After each completion, append its carry-over items (plus older deferred 🟡 with no card) to
+one checklist file (`~/.hermes/ops-notion/integration_carryover.md`) that seeds the integrated-
+verification card, and flag items that would corrupt a measurement (judge false positives, wrong
+answer keys) as "fix before first real run".
+
+## Reporting to this user — notifications, outside advice, research
+
+When the user says "끝나면 알려줘" about a kanban card, don't poll: subscribe this chat —
+`hermes kanban --board <b> notify-subscribe <id> --platform local --chat-id <chat> --chat-type dm
+--delivery-mode notify+wake`, with `<chat>` taken from the latest `inbound message: platform=local
+… chat=local-<hex>` line in `gateway.log`. On the wake, read the deliverable, re-verify its
+headline claim yourself, then report only the decisions the user must make. The wake text is
+lossy: `Result:` stops at 200 chars, and a `blocked` wake has no reason at all. Always read the
+card with `hermes kanban --board <b> show <id>` (latest summary + comments, e.g. the 🟡 list)
+before acting on a wake. Record the user's
+decisions back into the design doc (a dated "decisions" subsection + status line) and point the
+next scheduled report (e.g. the judgment cron's prompt via `hermes cron edit <id> --prompt`) at
+the next step. Commit ops-repo changes once at the end of a change set when the user asks.
+
+An attached file under `~/Downloads`/`~/Desktop`/`~/Documents` can fail with `Operation not
+permitted` (macOS privacy protection on the Hermes process). Ask the user for one line in their
+terminal — `cp <file> ~/.hermes/cache/scratch/` — then read the copy; suggest granting folder
+access only if it keeps recurring (it widens the process's reach).
+
+When the user pastes another assistant's improvement advice ("이렇게 얼기하는데 어떻게 생각해?"),
+verify each premise locally before agreeing: does the thing it says is missing already exist
+(ops docs, change log, compare scripts), is the service it assumes "running" actually answering
+(curl the port with a generous timeout and retry once, not just `docker ps`), are the numbers it cites in our docs, and does it
+contradict a recorded decision (e.g. a private/no-exposure design decision). Answer per
+proposal: already have / missing / blocked-or-risky, the caveat it omits (field before-after
+comparisons are confounded — verdicts must allow "판단 불가", and changes activated together
+are one bundle), and an ordered plan starting with the cheapest real step (often a follow-up
+comparison the metrics doc promised and nobody ran).
+
+When the user asks to check outside docs/articles for something you built, return a table: source
+(link) → key finding → what it means for our setup, then a short list of concrete changes. For
+"what do others / popular YouTube videos do better", fan out three subagents in parallel (YouTube:
+pick by view count, pull transcripts with the youtube-content script, cite timestamps; Hermes
+docs + local source for unused features; industry articles), each given a summary of our setup
+and weaknesses. Re-verify the highest-impact claim against source/our files before reporting —
+children generalize (e.g. a truncation cap that our file sizes never reach). Rank by impact only
+when the user asks to drop difficulty, and fold overlapping items (a skill A/B is a case of an
+eval set) instead of listing both. On
+"근거가 있고 우리거에 넣으면 좋으면 진행", apply every evidence-backed item (backup first) and defer only the
+ones whose value depends on a measurement you haven't run yet, saying which measurement decides them.
+
+## Pre-deciding open decisions ("미리 결정할 수 있는지")
+
+1. List every open decision from the memo/to-do table (incl. skipped questions), then refresh the
+   data each one depends on in one batch: guard logs since the window start, upstream PR/release
+   state (`gh pr view <n> -R <repo> --json state,mergedAt`, `gh release list --exclude-pre-releases`),
+   card status for anything waiting on a card, design-doc criteria.
+2. Classify each: decidable now (data already settles it, e.g. FP rate far over threshold → "no
+   enforce"), decidable conditionally (pre-approve a rule that a script can check on the date —
+   see `agent-change-impact-evaluation` → guard procedure step 10), or not yet (needs future
+   windows). One table: decision | original date | pre-decidable? | evidence now.
+3. Ask all of them in ONE `clarify` call (≤5 questions, recommended choice first). A skipped
+   question means undecided — do not act on it; re-ask on its date and write it into the memo.
+4. Execute each answered item fully in the same turn (cron + dry-run, edit + one real test run),
+   then record the set as one decision row and update the memo.
+
+## macOS popups caused by bot tooling
+
+Headless Chrome launched by bot checks (Lighthouse via `npx lighthouse`/chrome-launcher, with
+`CHROME_PATH` = Playwright's "Google Chrome for Testing") asks the login keychain for
+"Chromium Safe Storage" on every launch, so a per-page loop stacks one dialog per page on the
+user's screen; Playwright's own `chromium.launch()` is not affected (it passes a mock keychain).
+1. Find the source: `ps -axo pid,ppid,lstart,command | grep -i "chrome for testing"`, walk ppid
+   up to the script and the card/session that runs it; `--user-data-dir=…lighthouse.XXXX` marks
+   chrome-launcher. An entry with ppid 1 is an orphan left by a timed-out run — kill it.
+2. Tell the user to press 「거부」 (never type the keychain password, never "항상 허용"); the run
+   continues without the secret. To clear a stack after the runs end: `kill -9` the user's
+   `SecurityAgent` (plain `killall` may not end it); macOS relaunches it on demand. Say that
+   this cancels any other pending auth dialog.
+3. Fix at the source after any review of that folder finishes: add `--use-mock-keychain
+   --password-store=basic` to every `--chrome-flags` (grep the project for `chrome-flags` incl.
+   Python `subprocess` calls), back up first, then run ONE page with the same flags and report exit
+   code, score, and that the SecurityAgent PID did not change. Ask the user to confirm no dialog
+   appeared — screen capture is often unavailable to the agent.
+4. If the user says dialogs "keep appearing" after the fix, check whether anything is still asking
+   before you act again. Run `log show --predicate 'process == "securityd" AND eventMessage CONTAINS[c]
+   "Chrome for Testing"'` and look at the last prompt/approve time. If no new requests show up and
+   the only recent SecurityAgent lines are `_reopenWindows…RestorableState`, the windows are
+   restored ones: the `kill -9` in step 2 made them come back. In that case do not kill again.
+   Tell the user to press 거부 on each one, or to log out and back in.
+5. Prevent it from coming back: with the user's approval (it is a SOUL edit), add one line under
+   `## Project rules` in the coder and reviewer SOUL. The line says that any check launching
+   Chrome directly must pass `--use-mock-keychain --password-store=basic`, and that new or reviewed
+   check scripts must be checked for it. Back up the SOUL first and log the change in
+   `evals/changes.yaml`. The rule takes effect from new sessions and new kanban workers.
+
+## Full health check ("전체적으로 확인")
+
+One batch, then a findings table: folder/symlink layout, git (commits, untracked count and
+biggest files, no remote, no logs/.venv tracked), AGENTS.md headers + stale-version grep, SOUL
+project-word grep, per-bot `terminal.cwd` + model, board `default_workdir`, gateway (launchd PID,
+osascript count, CPU, ERROR count since last restart, per-bot connected lines), kanban
+non-done tasks, venv import + one real data read, memory files grepped for old paths, disk.
+Separate "new findings" (with a proposed fix and a question) from "all green" rows, and fix your
+own stale memory entries in the same pass. For "improvement directions" or "설정 체크" questions,
+follow `references/fleet-design-doc.md` → Evolving the design from data / Auditing per-bot
+config (all boards, runtime model from logs, `model.default` vs `delegation.model`). When the user
+asks "한번 더 확인해줘", re-derive each claim with a wider scope and report a claim → re-check →
+kept/withdrawn/downgraded table.
+
+After a change session ("수정한거 전체적으로 체크"), check every area you touched, in two or three
+batches, as an area → item → result table: `hooks doctor` per profile; `py_compile` of every
+script you edited; the hook eval passes AND leaves the hook log line count unchanged; each SOUL
+has the new sections once and in order; shared links resolve; locked skills not in `.archive/`;
+split checker PASS for every split skill and no skill file over 90k; dashboard repo HEAD ==
+pushed == the deployed image tag, plus the new synonyms in the served index; ops repo: run the
+snapshot sync, then `git status` must be empty (a post-commit skill edit shows up here) and the
+PII check 0; cron next-run/last-status; gateway ERROR count since the change (timestamped lines
+only); no leftover eval processes. Fix small gaps in the same pass and list what was only
+observed (e.g. bots with no Discord traffic since the change).
+
+## Optimization check ("최적화가 잘 됐는지")
+
+Answer with measured efficiency per area, not a config review. Three batches:
+1. Config + runtime: flattened `yaml.safe_load` per profile incl. default (`model.default`,
+   `agent.reasoning_effort`, `delegation.*`, `compression`, `terminal.cwd`); the default profile's
+   own model often stays an old id because the desktop chat overrides it — flag it, but check
+   `hermes cron list` `Mode:` before claiming impact (all-`no-agent` crons use no model).
+   Gateway: count ERRORs in `logs/gateway.error.log`, `logs/errors.log` and each profile's
+   `logs/agent.log` since the start — `gateway.log` carries INFO lines, so counting ERROR there
+   reports a false 0. Grep timestamped lines only (`grep -E '^YYYY-MM-DD (HH|HH):'`): an awk date
+   range also passes undated traceback/banner lines and invents restarts. Classify each ERROR
+   (Discord `health_stale` disconnect + `reconnected` within seconds is a known recurring
+   symptom; compare its per-bot count over the last days). CPU: take the 60 s `ps -o time=` delta
+   INSIDE your own terminal call (`t1; sleep 60; t2`) with zero kanban workers — your desktop
+   turn is blocked on the tool then, so the number is the real idle cost; idle baseline is
+   ~0.3%, and anything over ~2% is a finding (add `top -l 2 -s 5 -pid <G> -stats
+   pid,cpu,threads,idlew`), not something to explain away as "my chat".
+2. Spend: per profile × `sessions.source` over 7 days (count, `coalesce(actual_cost_usd,
+   estimated_cost_usd)`, input+cache tokens, output), then the main spender's cache-read share
+   (`cache_read/(input+cache_read+cache_write)`, ≥90% is healthy) and tokens per API call. Before
+   calling a large average context a cost problem, check the pricing page's long-context section for
+   that model (some tiers bill >100k/200k prompts higher, current Sonnet/Opus do not). Label every
+   $ as an API-price estimate (`cost_status=estimated`) when bots run on a subscription credential.
+   Count cron sessions with `api_call_count > 0` only — `no_agent` script runs are recorded as
+   untitled sessions with zero calls and zero cost and inflate the count ~20×.
+3. Hygiene: every profile's `cron list` grepped for `error|fail` in Last run (then read the job's
+   last 7 output files before trusting "silent"), SKILL.md files >20k (own skills → split) and
+   >100k (edits will fail; leave official hub skills alone), recommend-hook latency p50/p90 from
+   its log, `kanban_metrics.py --days 7` summed over EVERY board section it prints (the first
+   section is only the default board), disk from `df -h /System/Volumes/Data` (on macOS `df /`
+   shows the sealed system volume and looks nearly empty) + backup dir total, and one-shot crons
+   whose purpose already concluded (offer deletion).
+Fix the clear false alarm in the same pass (backup first), then a "good" table and a numbered
+"remaining" table with impact + recommendation, asking only for the gated ones. Apply the scope
+rules above BEFORE the first report — when the user later asks for a false-positive re-check, every
+narrowly scoped claim (one log, one board, one volume, estimated $) flips and costs trust.

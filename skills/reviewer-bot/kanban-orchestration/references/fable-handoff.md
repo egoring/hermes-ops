@@ -131,9 +131,34 @@ check the design itself, not an artifact:
    (single-variable, gate thresholds vs the existing per-fold distribution, selection rule free of
    the hold-out, regression testability, train **and** submission-runtime budget, queue predicate
    safety), and adds opinion questions that state your stance as a claim to rebut.
+   For a product/system design (web app, service) the numbered criteria are instead:
+   (1) every user requirement mapped to a section, including how you interpreted a vague one;
+   (2) the current-state numbers re-derived from the pinned data, with 2–3 re-queried live
+   (rate-limited, no full re-crawl); (3) data-model completeness against every legacy content
+   shape; (4) migration covers every old URL/file; (5) threat list gaps; (6) every completion
+   criterion numeric with a defined measurement, none passable by any implementation;
+   (7) internal consistency (cache/refresh flow, phase-1 vs phase-2 boundary breaking phase-1
+   behaviour, API ↔ screens); (8) open-decision list complete with the sections each changes;
+   (9) phase order feasible + unlisted risks. Name what you did NOT verify (unsampled pages,
+   legal/licensing, traffic, library behaviour) as priority digs, and give it a write-only
+   output dir (`docs/finalcheck/`) with the inventory data read-only.
+   When "최종점검하고 진행해줘" arrives with several things open at once (the spec you are about to
+   hand off, an older design version never checked, a card blocked on a user decision), put them in
+   ONE check as numbered parts with separate criteria, separate 🔴/🟡/🟢 tagging per part, and one
+   closing `N부 참고 의견 = ...` line per part — so a 🔴 in the old design does not hold up the spec
+   the user wants to proceed with. Pin every part (docs MANIFEST, the work tree's own MANIFEST, a
+   separate sha list for files excluded from it) and forbid state changes on the blocked card.
 3. Do not create the coder card yet. On 🔴 0, create it from the same spec with `--parent
    <design_id>`; on any 🔴, revise the spec first. Running jobs on the shared box continue; the
    checker body makes the box read-only.
+   When the verdict is "fix first, but phase X can start now" and the user says "fix and start X":
+   recompute each 🔴 with your own independent parser or a fresh doc read (not the checker's probe
+   script) and comment the results on the check card; revise the docs (archive the pinned versions
+   first); then create one design card for yourself (blocked → complete, pointing at the new
+   version and the phase spec file) and a coder card only for the phases the checker cleared.
+   Phases the 🔴 blocked wait for the next check, which you offer but do not start — the user
+   must say "최종점검". If the report refuted one of your stance claims, open the reply with
+   `정정:` naming the claim.
    When a second design shares the training code or cache with a design whose check is still
    open, do not open a second checker card. Create the new design card, `complete` it, and post
    on the open checker card a comment naming the spec path, the review points as numbered

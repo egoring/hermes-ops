@@ -1,5 +1,17 @@
 # Shell hooks: per-turn context injection across the fleet
 
+## Contents
+
+- Contract (read `agent/shell_hooks.py` once if behavior seems off)
+- Consent on unattended gateways
+- Writing the hook
+- Precision rules for keyword-scored recommendations
+- Display rule (in the injected context, not SOUL)
+- Answer-side guard: `transform_llm_output` plugin
+- Channel auto-load (`channel_skill_bindings`) and these hooks
+- Removing a hook
+- Verify end to end
+
 Use a `pre_llm_call` shell hook when something must be computed from each user message and
 handed to the model (skill recommendations, a lookup, a reminder). A SOUL rule alone can't do
 it cheaply — the model would have to scan everything every turn.
