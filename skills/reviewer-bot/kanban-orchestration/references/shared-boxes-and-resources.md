@@ -20,7 +20,10 @@ Read when two cards could touch the same machine, quota, repo or RAM, when a car
   long card into a **file-only phase** that runs immediately (research, seed CSVs, evidence, drafts;
   no DB reload, no server restart, no app code) and an apply phase that, if its blocker is not done,
   comments progress and `kanban_schedule`s itself (`SCHEDULED_UNTIL=+60 min | <blocker> 대기`) —
-  write that as a comment overriding the body. Check shared stop scripts too: a demo `down.sh` run by
+  write that as a comment overriding the body. A UI card that must build and measure while other
+  cards use the shared dev server goes in its own `git worktree add ../<repo>-wt-<slug> -b <branch> main`,
+  builds on a card-specific spare port (name it in the body; never rebuild or restart the shared
+  port from main), merges its branch back (conflict → `kanban_block`) and removes the worktree. Check shared stop scripts too: a demo `down.sh` run by
   one card stops every process in its pid list, including another card's daemon.
   RAM is a shared resource too. When two cards each plan a CPU memory test (a synthetic buffer-growth test, a smoke run) on a box whose RAM a training job already holds, they can together OOM-kill the training. Post a comment on both cards, overriding the body:
   - run one test at a time, with a `pgrep` check for the other card's test first
