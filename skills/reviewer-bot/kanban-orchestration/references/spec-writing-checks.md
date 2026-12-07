@@ -16,6 +16,7 @@ defect. Run these checks first.
 - Rejected approaches and multi-view augmentations
 - Cards that spend paid API credit
 - Regression gates whose input cannot exist on the box
+- Design-doc numbers and versioned snapshots
 - Quoting pipeline durations
 
 ## Search the repo for an existing implementation
@@ -149,6 +150,11 @@ Part of "pre-verify the premise before assigning" (SKILL.md, Writing cards).
 ## Regression gates whose input cannot exist on the box
 
 - **Before writing a regression gate, confirm that its input can legally exist on the machine that runs it.** "Rebuild 5 competition studies with the new builder and compare to the old cache" cannot run on a box where the project rules forbid raw competition data. Gate instead on the builder's source md5 matching the commit that built the old cache, a build-twice determinism check, and recorded library versions.
+
+## Design-doc numbers and versioned snapshots
+
+- **Recompute every completion-criterion denominator from the current pipeline outputs before the measuring phase starts** (counts like "hosted files 2,018", "APEX 114 models", "all 514 pages linked"). Design-time survey numbers drift once extraction runs; a criterion measured against a stale denominator reads as a miss or gets fixed after results, which moves the comparison. Keep an audit script that diffs doc numbers against outputs and close its "다름" rows (or relabel them as survey-time values) before declaring data "accurate".
+- **After bumping a design doc's version, never refresh the previous snapshot by copying the current file over it** (`cp DESIGN.md DESIGN_v1.4.md` once the header reads v1.5 erased the frozen v1.4). Check the snapshot's header line first; if overwritten, restore with `git checkout -- <snapshot>` and confirm its first line.
 
 ## Quoting pipeline durations
 

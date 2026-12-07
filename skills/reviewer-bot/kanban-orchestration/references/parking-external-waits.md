@@ -3,6 +3,8 @@
 ## Rule
 Park with `schedule`, never with a repeated `block`.
 
+The wake reason must carry an absolute timestamp with offset — `SCHEDULED_UNTIL=2026-12-06T10:30:00+09:00 | <what it waits for>`. A relative value (`SCHEDULED_UNTIL=<date>T+30min`) parses as nothing, so the wake script never releases the card and it sits `scheduled` until someone looks. When a worker parks this way, rewrite the reason or `unblock` the card yourself once the wait is over, and repeat the absolute-ISO format in card bodies that may park.
+
 ## Why
 The board counts same-kind blocks (`block_recurrences`). The 2nd park of the same kind
 (e.g. `needs_input`, or `dependency` re-kinded to `needs_input` because the card has no

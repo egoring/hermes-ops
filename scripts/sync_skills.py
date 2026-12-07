@@ -110,7 +110,7 @@ def copy() -> None:
         t = f.read_text()
         for a, b in PUBLIC_SUBS:
             t = t.replace(a, b)
-        f.write_text(t)
+        f.write_text(_redact(t))  # SOUL·스크립트와 같은 일반화 규칙을 스킬에도 적용
     print(f"복사: {len(SKILLS)}개 스킬 → {DEST.relative_to(REPO)}/ (보류 {len(WITHHOLD)}개)")
     SOUL_DEST.mkdir(exist_ok=True)
     for bot in SOULS:

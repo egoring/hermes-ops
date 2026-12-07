@@ -221,7 +221,8 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Model/effort routing, final-check bot, token spend, cron model tier, timed A/B trials | `references/model-routing-and-effort.md` |
 | Resuming from a handoff memo ("00_현황.md 읽고 이어서"), acting on blocked/delegated cards, pre-deciding open decisions ("미리 결정할 수 있는지"), keychain/permission popups caused by bot tooling, full health check, optimization check ("최적화 잘 됐는지"), "끝나면 알려줘", outside advice/articles | `references/operator-workflow.md` |
 | Where alerts should go ("알림은 여기로", separate chat vs alert channel), adding/moving a cron alert | `references/scheduled-alerts.md` |
-| Guard plugin warn → enforce judgment ("warn 판정") | `agent-change-impact-evaluation` skill → guard procedure; gate pitfalls in `references/fleet-design-doc.md` |
+| Guard plugin warn → enforce judgment ("warn 판정") | `agent-change-impact-evaluation` skill → guard procedure; gate pitfalls and the false-positive fix round (label first, row-set replay, warn re-install) in `references/fleet-design-doc.md` |
+| "웹페이지에 수정할 부분", "깃허브 최신화 돼 있어?" after ops changes (GitHub + Notion + hub pages) | `references/ops-repo-publishing.md` → Updating the docs after an ops change |
 | Kanban review routing, Discord plumbing, alerts, dashboard, design doc, gateway CPU, ops repo, shell hooks | see References below |
 
 ## References

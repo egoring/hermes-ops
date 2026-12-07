@@ -136,6 +136,21 @@ user's screen; Playwright's own `chromium.launch()` is not affected (it passes a
    check scripts must be checked for it. Back up the SOUL first and log the change in
    `evals/changes.yaml`. The rule takes effect from new sessions and new kanban workers.
 
+## Docker Desktop won't open ("docker 재실행하려는데 안돼")
+
+Check for a stale backend first with `ps -axo pid,lstart,command | grep com.docker`. If `com.docker.backend` is still alive after the app quit, every relaunch checks in and exits right away. Signs:
+- `electron-<date>.log` ends with `app.exit(...)`.
+- `com.docker.backend.log` stopped hours ago.
+- launchservicesd shows `com.electron.dockerdesktop CHECKIN` with no new electron log lines after it.
+
+Fix it this way:
+1. `kill <pid>`, or `kill -9 <pid>` if it is still alive.
+2. `open -a Docker`, then poll `docker info`. The engine came up in about 25 s.
+3. Start the compose projects that were running before. They have `restart: no`, so use `docker compose -p <p> -f <file> start` for each.
+4. Leave containers that a bot created for a test stopped, and mention them in the report.
+
+Logs are in `~/Library/Containers/com.docker.docker/Data/log/host/`.
+
 ## Full health check ("전체적으로 확인")
 
 One batch, then a findings table: folder/symlink layout, git (commits, untracked count and

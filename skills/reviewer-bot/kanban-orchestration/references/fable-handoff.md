@@ -74,6 +74,13 @@ Only when the user asks for a final check. In the card body:
   first and digs into the second.
 - End with the report format: per criterion met/unmet/unverified with numbers, severity per
   defect, risks in resource units. Say the checker does not decide.
+For a final check of an **implemented app with a live dev stack** ("지금까지 한 거 최종점검"):
+- First confirm the running dev servers are built from that HEAD: process start time (`ps -o lstart`) and web `.next/BUILD_ID` mtime later than the last commit touching each app, and no stale duplicate api processes on other ports (`lsof -iTCP -sTCP:LISTEN`). A stack left on an old build makes the checker's live measurements test different code and shows the user broken pages; restart it via a coder card before dispatching, or list it as the first priority check.
+- Pin four things: git commit + tree hash (`git rev-parse HEAD HEAD^{tree}`), a docs MANIFEST (`shasum -c` count), a separate sha list for git-ignored pipeline outputs (e.g. `tools/migrate/out/*.csv`), and the dev DB row counts per key table with the exact `psql` invocation. Confirm the board has no open card that could commit during the check.
+- Split into parts with separate verdict lines: ready for the next phase (re-measure the spec's numeric criteria that the dev stack can measure; pre-estimate the staging-only ones), the user's data-quality ask (sample checks against the live source with an independent parser, at the level the user sees — rendered HTML, not API JSON), and design-doc ↔ implementation consistency (per changed section).
+- Constraints for the checker: never restart shared containers or the running api/web; run api-stop or build experiments as a scratch pair on other ports; do write experiments on a `pg_dump` copy under a different DB name and drop it afterwards; name any maintenance card running at the same time (cache cleanup) as a possible transient cause.
+- In "what reviewer did not verify", list honestly the cross-doc content diff, criteria never measured in one place, and audit findings you never closed (e.g. "N doc numbers differ — fixed? unknown").
+
 **While a final check runs, keep the independent work moving.** This user asks "what does not
 need the check result?" right after dispatching one. Answer (or pre-empt it in the dispatch reply)
 with two lists: items no pass criterion of the check can change — read-only analyses, assets every

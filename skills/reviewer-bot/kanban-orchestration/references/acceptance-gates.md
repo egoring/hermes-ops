@@ -65,6 +65,17 @@ A review worker's "승인, 🔴 0" is not the same as "the user's ask is met". R
   ("count body bytes only") — that is moving the comparison after seeing results. Report it as
   unmet, own the estimate error in a `정정:` line, and give the user "accept as
   사용자 결정(override)" vs "follow-up card" with cost.
+- The same applies when **you, as reviewer, call your own unpassable number a "spec error" and
+  approve against a looser one** (e.g. a 2 s save→live gate rewritten to ≤10 s in the review after
+  the build measured 1–6 s because the revalidate worker polls every 5 s). Even if the design doc
+  allows more, that is loosening after results: record the original gate as unmet, ask the user
+  for override vs follow-up, and open your next reply with `정정:` if you already told him the
+  original gate. Prevent it by reading the pipeline's real cadence (poll interval, cron period,
+  debounce) before writing any time gate.
+
+## Name the metric, not just the threshold
+- **A visual-diff gate ("≤ 0.5 % different pixels") must name the metric**: strict (any channel ≠ 0) or perceptual (pixelmatch YIQ threshold t=0.1), plus the viewport widths. The two differ by ~5× on font/kerning changes; a gate without the definition is decided by whichever metric is chosen after the numbers are in, which is moving the comparison. If it already happened: record the strict metric as unmet and offer `사용자 결정(override)`, then write the metric into every later visual gate.
+- **Do not gate a rule change on "existing output byte-identical (diff 0)".** When the fix must change a naming/keying rule (e.g. colliding labels get a `parent/child` key), diff-0 is unreachable by construction. Gate on preservation instead: every old value present in the new output (value loss 0), keys changed only where they collided, plus the list of changed keys and affected schemas. Check this feasibility before sending the spec, not when the worker blocks on it.
 
 ## Gate structure: hard gates, soft signals, decision tags
 

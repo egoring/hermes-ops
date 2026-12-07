@@ -57,6 +57,16 @@ When a card is blocked twice (recurrences reaches the limit of 2), Hermes logs `
   one line: it was a duplicate that you archived.
 - **Leaving a card in `triage` is not a safe park: the auto-decomposer can still split it minutes later.** It created three child cards (one `ready` and one `todo` that would redo a remote push and a PC training run) and re-parented the card to them. Do not park in triage. Clean up as above (block/kill/unlink/archive the children; `block` is refused on `todo` children, archive works), then `kanban schedule <id> "<what it waits for>"` once the card is back in `ready`, and confirm `show` reads `scheduled` and any worker spawned during the gap has exited.
 
+## Auto-specify can move a triage card by itself
+
+  The board may run the triage specifier on its own within ~2 min of `block_loop_detected`: it
+  rewrites the title/body (shorter paraphrase), moves the card triage → todo → ready and a worker
+  claims it. `promote`/`unblock` meanwhile refuse ("is 'triage'"). Before retrying CLI moves, run
+  `kanban list | grep <id>` again; if it already left triage, read the new body (sqlite `tasks.body`)
+  and confirm the completion criteria, the `request-review --reviewer reviewer-bot` loop and any
+  prohibitions survived. If something was dropped, comment "the spec file `docs/cards/<f>.md`
+  overrides the rewritten body" rather than editing the body under a live worker.
+
 ## Cards in `triage` refuse block/schedule/promote
 
   A card in `triage` refuses `block`, `schedule` and `promote` from the CLI. `assign <id> coder-bot`

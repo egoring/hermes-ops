@@ -155,15 +155,20 @@ not (below).
 Full restart requested from the desktop chat ("확인하고 재시작해줘"): the desktop chat runs inside the
 gateway, so `hermes gateway restart` from this session is refused (SIGTERM would kill the command).
 Do not route around the refusal (detached `nohup`, `launchctl kickstart`). Do this instead:
-1. Preflight, one batch, and report it as a table: `status='running'` cards on every board
-   (default `kanban.db` included) = 0, per-bot `state.db` messages in the last 3 min = 0, cron
-   jobs due in the next minutes (from each profile's `cron/jobs.json` `next_run_at`; let a
-   just-due batch fire first), and the change being activated is installed (hash check).
+1. Preflight, one batch, and report it as a table:
+   - `status in ('running','ready','review')` cards on every board (default `kanban.db` included) = 0. A `ready` card would be claimed mid-restart.
+   - Human traffic: `gateway.log` `inbound message` lines from the last ~30 min excluding `platform=local` (that is this desktop chat) = 0, or per-bot `state.db` messages in the last 3 min = 0.
+   - Cron jobs due in the next minutes. Classify each by `Mode:` in `cron list`. `no-agent` scripts are harmless (a cut run repeats next tick); only agent crons need a pause or a wait.
+   - The change being activated is installed (hash check).
+   - Answer "재시작해도 돼?" with that table and END THE TURN. This chat turn is the last active work unit, so staying in it holds the drain.
+   - Don't create cards that would dispatch immediately (follow-ups) until after the restart. A full restart crashes running workers.
 2. Give the user the one command for Ghostty and say the desktop chat and all bots drop briefly.
 3. When they say it ran, verify from state: `gateway.log` shutdown line, `Starting Hermes
    Gateway`, one `✓ discord connected (profile: <bot>)` per bot, `kanban dispatcher` and `Cron
    scheduler will tick N profile(s)` lines; `hermes gateway status` PID; `hermes -p <bot> plugins
-   list` shows the activated plugin `enabled`; ERROR count since the restart minute with each
+   list` shows the activated plugin `enabled`; for a plugin whose code changed while it stayed
+   enabled, `plugins/<name>/__pycache__/*.pyc` mtime = the restart minute proves the new file was
+   imported (`plugins list` shows enabled either way); ERROR count since the restart minute with each
    traceback line attributed to its preceding timestamp (0 expected); cron `last_status` ok for
    runs after the restart; dashboard/hub HTTP 200.
 4. Record the restart minute and PID in `~/.hermes/evals/changes.yaml` (one row per mechanism) and

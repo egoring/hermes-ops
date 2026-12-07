@@ -111,6 +111,16 @@ unreachable. Before you write a numeric shrink target for a document (bytes, lin
 sections the spec forbids rewriting and set the target above that floor. A cleanup card once
 missed 13.5 kB only because the verbatim-protected rules alone came to about 11.5 kB.
 
+**Never fix your own wrong threshold inside the review.** When a miss shows your number was
+wrong (e.g. a 2 s latency gate against a worker that polls every 5 s, while the design's own
+criterion is 60 s), writing "spec error → ≤10 s" into the round-1 review and approving on it
+is loosening a criterion after seeing the result, even with a good reason. Approve the
+implementation if nothing else is wrong, record the criterion as **unmet against the original
+number**, quote the measured values and the design-level limit, and hand the user
+"accept as override / fix (with its cost)". If you already relaxed it, say so to the user with
+a leading `정정:` and comment the correction on the card. Before writing any timing gate,
+read the mechanism's period (poll interval, cron, TTL) so the number is reachable at all.
+
 ## Before a gated card starts, fold the final-check findings into the spec
 
 When the user says "start after the final check", read the check's 🟡 items for ones that
