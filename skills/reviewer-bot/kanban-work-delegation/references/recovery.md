@@ -137,6 +137,7 @@ user's data to keep a bad plan running.
   halting work.
 - `reclaim` right before `block`, or a short `unblock`/`block` cycle, trips the loop
   detector and dumps the card into `triage`.
+- **A card that needs several user clicks in a row (account login, then a feature-enable page) must not block once per click.** The second `needs_input` block on the same card hits the block-loop limit (2) and lands it in `triage`; the board then rewrote the body and re-promoted it on its own within about a minute. Write into such cards: comment each URL, then poll the status with short calls or `kanban_schedule` a short wake instead of blocking again. If it already went to triage and came back, `grep` the rewritten body for the criteria, review flag and bans before letting it run.
 - **Give each user-approved retry of a remote job its own card.** A push → fail → fix →
   "wait for re-approval" cycle blocks the same card once per attempt, and the second or third
   approval-wait block reaches the failure limit and routes a healthy card to `triage`. Write

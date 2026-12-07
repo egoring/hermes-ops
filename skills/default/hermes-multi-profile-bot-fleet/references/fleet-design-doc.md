@@ -258,6 +258,18 @@ edit the expected value. Decide by the rule: never let a storage artifact block 
 widened detection when the new hits are listed and verified as true positives, re-baseline those
 numbers, and add a hard gate that the replay would_block ratio does not get worse.
 
+A false-positive fix round after a warn window (the window's would_block share is too high):
+1. Write the card in this order. First label every would_block row of the window as true miss or false positive from the session's tool calls. Store the labels in a fixture keyed by row identity, so a growing log can't shift the denominator. Only then fix.
+2. Bucket the candidate causes by command shape before writing the card. New project types bring new shapes. Web projects brought `node x.mjs`/`npx`, runner scripts (`run_all.sh`) that call checks indirectly, `curl` URLs, and pipes. Prose-style evidence commands stay blocked; the worker has to write them properly.
+3. Acceptance replays BOTH the new window and every older replay set. Assert exact row sets, not just counts: `old == {…}` and `new == old | {verified new rows}`.
+4. A fix often closes a loophole and newly blocks an old row. Verify that row yourself in `state.db` (write → run → edit → no re-run). If it is a true miss, relay the decision to raise the old bound by exactly that row (see `kanban-orchestrator` → human-in-the-loop). Never loosen the new per-file rule to get the old number back.
+5. After approval, install in warn mode:
+   - Back up the live `__init__.py` and `cmp` it against the frozen pre-fix fixture.
+   - Copy, then `cmp` src vs live.
+   - Check zero running/ready cards, then have the user restart.
+   - Re-observe for 3 days, then decide on enforce.
+   - Reviewer 🟡 leftovers become one follow-up card (source + tests only). Create it after the restart.
+
 Activation (only after any A/B trial on the same bot has been judged): ship the instruction and
 its gate together — apply the SOUL wording that tells the bot to produce the evidence on the
 same day the evidence gate goes to warn mode. A replay where nearly every session fails

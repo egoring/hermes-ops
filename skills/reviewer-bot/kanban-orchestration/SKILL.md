@@ -43,7 +43,7 @@ worker's own verification scripts to check their numbers.
 ## Workflow at a glance
 
 1. Pre-verify the premise, then write the design card and the coder card.
-2. Subscribe in the user's current thread with the right delivery mode.
+2. Subscribe in the user's current thread with the right delivery mode, and in the same turn arm the blocked-card watcher cron (Notification routing) if the chain will run between turns — skipping it is how decision cards sit blocked for hours unreported.
 3. Park external waits with `schedule` + a release cron, never repeated `block`.
 4. On completion/block: check the card, recompute from raw artifacts, pick a disposition.
 5. Relay your own figures; decisions go to the user with options and an advisory pick.
@@ -74,6 +74,8 @@ Worker summaries are claims, not facts. Before relaying a result:
   defects you missed, and a pre-emptive "no 🔴" told to the user has to be retracted when it does.
   Tell the user "pending the review verdict" until the review run lands.
 - **Read helper-bot text edits back before relaying them.** A Haiku helper transcribing Korean prose substituted look-alike words that reversed meaning ("contaminates" became "raises") and garbled others. For verbatim doc additions, `tail` the file and grep the load-bearing phrases; fix via a coder card with exact old→new string pairs.
+
+- **Before giving the user a local URL to open, load that exact origin in a browser** (`browser_exec` new_tab → body text). A dev stack's CORS/cookie origin is one host string: the admin UI worked at `localhost:3000` and failed with a generic "cannot reach server" at `127.0.0.1:3000`, because the browser treats them as different origins. Copy the host from the api's `CORS_ORIGIN`/`SITE_URL` env, not from habit, and say which processes serve it.
 
 Relay your own recomputed figures, and say explicitly when a worker's framing was
 misleading even if its numbers were right (e.g. "no reaction" meaning "no win/loss
@@ -182,6 +184,7 @@ flips" while margins actually moved on 51/52 games).
 - `wake` wakes you only — you read the board and report in your own voice. Use this when
   the user wants the reviewer, not the worker, speaking.
 - **When the user asks to be told when a card finishes ("끝나면 말해줘"), or you write "결과 나오면 알려 드리겠습니다" yourself, subscribe `notify+wake`, not `wake` or `notify` alone.** A `notify`-only subscription never wakes you, so a promised follow-up silently does not happen: a whole chain of cards finished hours earlier and the user had to ask "진행상황" to learn it. With `notify` (the default for intermediate cards) say "the board notice will land here" instead of promising a report. A wake-only subscription has also silently failed to reach the thread. With notify+wake the raw line at least lands and the wake lets you follow up with your recomputed figures. If the user asks "is it ready?", run `kanban show <id>` and `kanban runs <id>` before you answer, and include any follow-up cards the review run created (`children:`).
+- **Arm a blocked-card watcher whenever a chain will run while you are not in a turn — in the same turn you create the chain, before replying.** A promise to "report blocks first" does nothing between turns: decision cards have sat blocked for 4–7 hours twice while the chain waited and the user only learned on "진행상황". `notify` never wakes you, coder `block`s land on notify-only cards, and review runs create their own blocked decision cards you never subscribed to. Knowing "blocked cards first" for status answers does not help if nobody asks. Add a no-agent cron (every 30 min, through the quiet-hours `emit()`) that selects `status='blocked'` cards on the board blocked > 15 min and posts id, title, minutes blocked and the first line of the block reason to the thread, once per card. Remove it when the chain drains.
 - Set `--notifier-profile` to your own profile so delivery is owned by you.
 - **Subscribe the chat the user is in now**, not an earlier card's thread (`references/notify-token-budget.md`).
 - **When the project's work moves to a new thread, repoint its crons too.** A cron created with `deliver: origin` posts to the thread it was created in, so watchers and reminders keep landing in the old thread. List the project's jobs, `cronjob_manage update deliver=discord:<thread_id>:<thread_id>` on each (including one-shot future reminders), and check the returned `deliver` field.

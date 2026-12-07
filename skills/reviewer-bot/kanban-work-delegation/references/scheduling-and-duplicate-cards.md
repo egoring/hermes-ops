@@ -51,6 +51,7 @@
 - Pick one path:
   - Let the design worker create the implementation card, or
   - Write the design only to an outbox file and create just the coder card.
+  - Keep the design as a board record without dispatch: `create ... --assignee reviewer-bot --initial-status blocked --body-file <design.md> --json`, then `complete <id> --summary ...` at once (no worker ever starts, so complete succeeds), then `create ... --assignee coder-bot --parent <design_id>`. The parent is already `done`, so the child is `ready` immediately.
 - If duplicates exist:
   1. Compare `worker_pid`, start time, and files already present in the repo.
   2. Keep the further-along card.

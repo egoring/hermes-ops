@@ -290,6 +290,13 @@ Sync-script rules:
 
 ## Updating the docs after an ops change
 
+"웹페이지에 수정할 부분" / "깃허브 최신화 돼 있어?" means every published surface, not one:
+- **GitHub**: each repo's ahead/behind count. An older local-only commit (e.g. a decision row committed days ago) may never have been pushed.
+- **Notion**: the overview page and its child map page. Back up the live markdown, then grep it for current-state words: the header date line, guard modes, versions, gantt rows still `:active` after their dates, rows planned for a date that passed while the item was deferred, and the last decision row.
+- **Hub web app**: `curl` each route, strip the HTML to text, and look for wrong rows (e.g. a dot-folder such as `profiles/.deleted` shown as a bot).
+
+Present one table per surface (위치 | 지금 적힌 것 | 고칠 내용) before editing. Reschedule deferred gantt rows with `after <id>` dependencies instead of new dates. Ask for a push of a second repo separately when it wasn't in the approved scope.
+
 When asked "anything to update on GitHub?", check every repo touched in the session (`git status
 --porcelain`, `git rev-list --left-right --count @{u}...HEAD`, no-remote repos noted as local
 only), and grep the ops repo for the new feature names to see what is undocumented. Map each

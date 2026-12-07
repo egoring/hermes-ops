@@ -61,6 +61,16 @@ and 2 of them ran before they were caught. Rules:
   secret; it verifies only non-secret evidence (hash prefix, field empty, length).
 - Subscribe the thread with `wake` only when the card ends in a user decision; intermediate cards
   get `notify`.
+- **A card that will emit a user-action URL mid-run** (account login, "enable Funnel/HTTPS"
+  consent link) is a decision card: subscribe it `notify+wake`, arm the blocked-card watcher, and
+  relay the URL in the same turn it appears. A login link that sat unrelayed for half an hour was
+  dead by the time the user clicked: a parallel card's `down.sh` had killed the daemon waiting on
+  it. Keep any daemon that holds a user login out of shared stop scripts (stop the feature, e.g.
+  Funnel off, never the daemon or its login), and after the user says "done", verify the login
+  yourself (`tailscale --socket <sock> status` → Running + hostname) before unblocking.
+- The worker blocks once per user-action URL. If a second URL is expected (login, then consent),
+  say in the body that the second hand-off is a comment + `request-review`/`schedule`, or the
+  second block trips the triage breaker.
 
 ## Security-scan block on a non-essential step
 

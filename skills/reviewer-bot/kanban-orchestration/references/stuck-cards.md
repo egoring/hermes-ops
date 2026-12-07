@@ -68,7 +68,7 @@ When the `ps` command line does not show the card id, read each worker's environ
 unknown on this board usually belongs to another competition's board; leave it alone.
 A card that a worker blocked only because of a resource cap ("Maximum batch GPU session count
 reached") is not a decision for the user. Unblock it with instructions: retry every 5 min up
-to N h, rejected pushes do not count as pushes, never touch other competitions' kernels, and
+to N h, rejected pushes do not count as pushes, never touch other projects' kernels, and
 send an INTERIM review on timeout.
 
 ## Parking a card while a remote job is QUEUED/RUNNING
