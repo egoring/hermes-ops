@@ -11,6 +11,8 @@ These came up while handling review cards from a Discord chat session, alongside
 ## Sending a blocked card to review after a user override
 - A coder that blocked on a missed gate leaves the card `blocked`, and `request-review` refuses it ("not in running/ready"). Once the user accepts the miss: comment `사용자 결정(override): <criterion, numbers, choice>` first (the review run reads it and records "미달, 사용자 결정" instead of rejecting), check no worker is alive, then run `unblock <id> && request-review <id> --reviewer reviewer-bot --summary "..."` in one command — between the two the card is `ready` and the dispatcher can hand it back to the coder. Confirm with `show` (`status: review`, `assignee: reviewer-bot`) and `runs`.
 
+- **Closing a `scheduled` card after a user override:** `complete` refuses a `scheduled` card ("unknown id or terminal state"). Comment the override first, confirm no worker is alive, then run `unblock <id>` and `complete <id> --summary "..."` in the same shell command so the dispatcher cannot claim it in between; confirm `done` and that the dependent child moved to `ready`.
+
 ## Reassigning
 - `assign` refuses while a worker holds the claim ("currently running (claimed)"). Kill the duplicate worker first (`ps -axo pid,command | grep "[w]ork kanban task <id>"`) or wait, then assign.
 - `unblock` works only on `blocked` or `scheduled` cards.

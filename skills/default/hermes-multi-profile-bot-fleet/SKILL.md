@@ -20,6 +20,22 @@ in this file is verified against process state, logs, or the kanban DB instead.
 - Gates that always need the user's OK: gateway restart/migrate and `hermes update` (all bots
   reconnect), protected AGENTS.md writes, pushes, anything leaving the machine, bot-owned skill edits.
 - Back up before editing SOUL.md / AGENTS.md / `config.yaml` / skills, and name the backup path in the report.
+  `.env` copies (Discord tokens, keys) go to backups ENCRYPTED only: `age -r "$(cat ~/.config/age/hermes-backup.pub)"
+  -o <dst>.age <src>` + `chmod 600`, verify `age -d -i ~/.config/age/hermes-backup.key <dst>.age | cmp - <src>`;
+  never leave a plaintext `env_*`/`.env.bak*` in `~/.hermes/backups`.
+- hermes-ops has a pre-commit hook (`.git/hooks/pre-commit` → `scripts/leak_scan.sh`: gitleaks staged +
+  the three `*_local.txt` literal lists + card-id/long-ID/key-shape regex). A blocked commit means fix
+  the diff, never `--no-verify`. Claude login expiry is watched by cron `claude_login_watch.py`
+  (`claude auth status` → `loginExpiresAt`; the credentials file's `expiresAt` is the hourly access token).
+- Before saying "재시작 필요", classify the change:
+  - Needs NO restart: SOUL/AGENTS text and `model.default`/`reasoning_effort` in config. New
+    sessions and every kanban worker pick these up at spawn. A card already queued as `todo`
+    for that bot also runs on the new model once it is promoted. Prove it from the next session's
+    `sessions.model`.
+    Telling the user "재시작 필요" for a model switch is the classic slip; re-read this bullet first.
+  - Needs a restart: plugin code, `discord.*` adapter settings, tokens.
+  - A restart demanded by mistake makes the user wait for idle workers and drop every bot for
+    nothing. Details: `references/gateway-ops.md` → Switching one bot's model.
 - Prove every claim from state (PIDs vs file mtimes, logs, `state.db`, kanban DB), never from a
   bot's answer or a command's "OK".
 - Gate every ops-repo commit on the leak scan's exit status, never its count:
@@ -140,7 +156,13 @@ Never point the `sqlite3` CLI at a path you have not checked exists — it creat
 on open, and every reader that globs `kanban/boards/*/kanban.db` (dashboard host reader, watch/wake
 scripts) then crashes on `no such table: tasks`. Loop boards with `[ -f "$db" ] || continue` and
 open as `sqlite3 "file:$db?mode=ro"`; in Python use `sqlite3.connect(f"file:{db}?mode=ro",
-uri=True)` after `db.exists()`, and skip DBs without a `tasks` table. If a dashboard or script
+uri=True)` after `db.exists() and db.stat().st_size > 0` (`exists()` alone passes the 0-byte
+file, and the reader then dies on `no such table`), and skip DBs without a `tasks` table. When a
+no-agent cron starts failing every run, read its latest output file for `no such table` first.
+When one board scanner breaks on a 0-byte DB, fix EVERY scanner in the same pass:
+`grep -l 'task_events\|kanban.db' ~/.hermes/scripts/*.py ~/.hermes/profiles/*/scripts/*.py`.
+They all copy the same board loop, so patching only the one that alerted leaves the others
+to fail silently for days (a weekly job breaks only on its next run). Then `--dry-run` each one. If a dashboard or script
 breaks right after an inspection pass, look for fresh 0-byte `kanban.db` files first
 (`find ~/.hermes/kanban -name kanban.db -size 0`).
 
@@ -207,6 +229,7 @@ removing the wrong one silently is worse than a one-line question.
 Before running an ops script just to see its options, read its argv handling: a script without
 argparse ignores `--help` and performs its full action (copy, delete, push prep).
 
+- Wake a `scheduled` card (e.g. `WAIT=user_approval`) with `hermes kanban --board <b> unblock <id>`; `promote` only accepts todo/blocked and errors on scheduled.
 - Always pass `--board <slug>` to `hermes kanban create` from ops sessions: without it the card lands on the board named in `~/.hermes/kanban/current` (it may be a competition board such as `platform-cli2`), mixing ops cards into project metrics. Ops/plugin cards belong on the default board.
 
 ## Step overview — which reference to open
@@ -222,7 +245,12 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Resuming from a handoff memo ("00_현황.md 읽고 이어서"), acting on blocked/delegated cards, pre-deciding open decisions ("미리 결정할 수 있는지"), keychain/permission popups caused by bot tooling, full health check, optimization check ("최적화 잘 됐는지"), "끝나면 알려줘", outside advice/articles | `references/operator-workflow.md` |
 | Where alerts should go ("알림은 여기로", separate chat vs alert channel), adding/moving a cron alert | `references/scheduled-alerts.md` |
 | Guard plugin warn → enforce judgment ("warn 판정") | `agent-change-impact-evaluation` skill → guard procedure; gate pitfalls and the false-positive fix round (label first, row-set replay, warn re-install) in `references/fleet-design-doc.md` |
-| "웹페이지에 수정할 부분", "깃허브 최신화 돼 있어?" after ops changes (GitHub + Notion + hub pages) | `references/ops-repo-publishing.md` → Updating the docs after an ops change |
+| "웹페이지에 수정할 부분", "깃허브 최신화 돼 있어?", "수정한거 전체적으로 다시 확인" after ops changes (GitHub + Notion + hub pages + installed plugins) | `references/ops-repo-publishing.md` → Updating the docs after an ops change |
+| A guard/gate fix card blocked because a fixed expected count moved | `references/kanban-review-loop.md` → A tightened check "fails" a fixed expected count |
+| Discord bots reply "couldn't connect to the AI model service … /login", or every bot fails at once | `references/discord-bot-plumbing.md` → "The bot isn't answering" step 3 (shared OAuth login) |
+| Hub (127.0.0.1:3300) pages blank / 500 / time out | `references/dashboard-service.md` → probe each hop (agent → api pod → port-forward), host load first |
+| "또 다른 이상 있는지 전체 점검", "쓸데없는 크론 삭제" | `references/operator-workflow.md` → Full health check / Cron cleanup |
+| "디스크 정리할만한거 있나" | `disk-pressure-log-compression` skill → Phase 0 triage; Docker groups in `references/gateway-resource-usage.md` |
 | Kanban review routing, Discord plumbing, alerts, dashboard, design doc, gateway CPU, ops repo, shell hooks | see References below |
 
 ## References

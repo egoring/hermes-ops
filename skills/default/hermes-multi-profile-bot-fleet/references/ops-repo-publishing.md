@@ -280,7 +280,18 @@ Sync-script rules:
   from the list (and the README table) rather than pointing at the archive.
 - Don't probe a repo script with `--help` to learn its flags: scripts that only test for one
   flag (`if "--check" not in argv: copy()`) treat any other argument as a full run. Read its
-  argv handling first.
+  argv handling first. A bare run is a WRITE, not a check. It re-snapshots, and every skill the
+  bots edited since the last push shows up as a diff. When you only want to verify, run
+  `--check` and never fall back to a bare run. If you did a bare run, either commit the result
+  after the gate or restore it with `git checkout -- skills souls scripts/hermes`.
+- Apply the same generalization (`redact_local.txt`, `public_subs_local.txt`, ID redaction) to
+  EVERY copied text file: skills `.md`/`.py`, SOULs, scripts. The checker scans only deny-words,
+  so a phrase listed as "generalize" but copied into a skill unredacted passes the gate and ships.
+- Periodically scan the whole published tree, not just diffs:
+  `git grep -IFf $T HEAD -- . ':!scripts/*_local.txt'` (literal patterns) plus regex passes for
+  IDs, keys and `/Users/<name>`. Then classify each hit by printing masked context (pattern
+  index + length, never the text). Expected false positives are the checker's own regexes
+  (`/Users/[A-Za-z…]`), placeholders (`/Users/<user>`), and Windows wildcards (`/Users/*/AppData`).
 - Snapshot ops scripts (cron watchers, hooks, their notify module) the same way as skills, into
   e.g. `scripts/hermes/`, passing them through the same ID redaction — notify modules hard-code
   user/channel IDs.
@@ -296,6 +307,22 @@ Sync-script rules:
 - **Hub web app**: `curl` each route, strip the HTML to text, and look for wrong rows (e.g. a dot-folder such as `profiles/.deleted` shown as a bot).
 
 Present one table per surface (위치 | 지금 적힌 것 | 고칠 내용) before editing. Reschedule deferred gantt rows with `after <id>` dependencies instead of new dates. Ask for a push of a second repo separately when it wasn't in the approved scope.
+
+"수정한거 전체적으로 다시 확인해줘" = re-verify every surface from live state in one or two batches, then
+report one row per surface (대상 | 결과) plus a separate "새로 나온 것" table:
+- Repos: `git fetch` + `status -sb` (ahead 0) for every repo pushed today, then `sync_skills.py
+  --check` and the whole-tree scan above.
+- Notion: GET both pages. Assert each new string is present and each retired string is gone.
+  Check that gantt task ids are unique and that every `after <id>` refers to an existing id.
+  Image and child_page counts must be unchanged.
+- Hub: every route returns HTTP 200, the fixed row is gone, and the hub test suite passes.
+- Installed plugins: sha256 of the installed file, compared with the pre-install backup (must
+  differ); the mode files in `cache/guards/`; the guard log since the restart, with verdicts and
+  modes counted.
+- Gateway: PID, plus ERROR count since the restart minute. Also the status of every card
+  touched today, and the newest metric output.
+- Cards and metrics move between turns. Re-read them in this pass instead of repeating the last
+  report; a card may have blocked or finished meanwhile.
 
 When asked "anything to update on GitHub?", check every repo touched in the session (`git status
 --porcelain`, `git rev-list --left-right --count @{u}...HEAD`, no-remote repos noted as local

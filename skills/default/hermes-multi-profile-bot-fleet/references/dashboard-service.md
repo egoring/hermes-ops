@@ -273,6 +273,19 @@ Rules for any separate app that reads Hermes state:
     reconnects within its throttle (~15 s). Make `make deploy` end with a loop polling
     `127.0.0.1:3300/api/health` (≤30 s) so the next check never hits the gap and reads 000 as an
     outage.
+  - `kubectl port-forward` can also stay alive but broken. After a host overload, it logs `error
+    creating error stream for port 3300 -> 3000: Timeout occurred` on every connection, and launchd
+    never restarts it because the process did not exit. Hub pages then time out (000/500) even
+    though the agent, the api pod and the web pod all answer fast when probed separately. Probe each
+    hop before restarting anything: agent from the host, agent and `/v1/overview` from inside the
+    api pod, then the port-forward log. If only the last hop fails, `launchctl kickstart -k` the
+    portforward job. A no-agent watchdog cron can automate this: probe 3300 every 5 min, restart
+    after 2 failures, at most hourly, and post to #알림. Restarting the host agent does not fix it.
+  - Bot CPU jobs can starve the host agent. A the remote platform analysis with 10+ processes plus an amd64
+    container under Rosetta pushed the load average to ~100 on 10 cores. Agent endpoints then took
+    3–16 s, past the api's 5 s `_get` timeout, and every page returned 502. Check `uptime` and
+    `ps -r` first. Lower the jobs' priority (`renice +10`, `docker update --cpus N`) instead of
+    killing them.
 - Skills page (installed skills + Korean summaries):
   - Inventory: `**/SKILL.md` under `~/.hermes/skills` and each `profiles/<bot>/skills`, skipping
     dot-dirs (`.archive` is listed separately as "archived by curator"; `.hub/index-cache` is a
@@ -426,6 +439,19 @@ Rules for any separate app that reads Hermes state:
      network; `host-agent 연결 실패: ReadTimeout` at exactly the api's timeout means a slow read.
   3. Host reader log (`~/Library/Logs/<app>-agent.log`) for the traceback; profile a slow endpoint
      with `cProfile` in its venv and time it twice (cold vs warm).
+  0. If EVERY endpoint is slow, light ones included (`/v1/bots` and `/v1/live/version` take seconds; the api log shows
+     repeated `live: upstream ReadTimeout`), check the machine before touching the reader. Run `uptime` (load
+     average far above `sysctl -n hw.ncpu`), `ps -Ao pid,%cpu,command -r | head`, and
+     `docker stats --no-stream`. Walk each heavy PID's parent chain to its owner; a bot's background
+     job leads to a `profiles/<bot>/logs/process-output/proc_*.exit` shell. Restarting the reader
+     does not help here, because the CPU starvation stays. Don't kill bot jobs. Offer three
+     options: `renice +10` on the job trees (they keep running, and interactive services get CPU
+     first), wait until the jobs finish, or stop a job (the user decides). As a durable fix, propose
+     a shared-AGENTS rule for long CPU jobs (`nice -n 10`, a core cap, no amd64 images under
+     Rosetta for heavy loops) and a longer api timeout for the reader. To rule out a reader bug
+     cheaply, start a second reader on another port with the same env (a scratch script, killed
+     afterwards) and time the same endpoints. It is fast while the machine is idle, and slow again
+     once the load returns.
   Known causes: a board dir holding a 0-byte `kanban.db` (no `tasks` table) crashes every
   board-reading endpoint — the reader must skip DBs without `tasks`, and the stray file usually
   came from a `sqlite3` CLI call on a missing path (move it to `~/.Trash`, not `rm`); and a

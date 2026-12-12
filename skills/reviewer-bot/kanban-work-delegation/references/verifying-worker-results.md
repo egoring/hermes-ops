@@ -6,6 +6,7 @@
 - Check what a branch gate compares against
 - A baseline that returns nothing is not a comparison
 - A reported zero is a claim about a classifier — recount it mechanically
+- Data migrations: reconcile fields against the source, not counts
 - Check the headroom of any adopted limit
 - Plumbing gates on a tiny smoke input
 - Read rewritten text artifacts as bytes, not through the read tool
@@ -63,6 +64,7 @@ plausible the write-up reads.
    under the dev venv can pass on an import that the target's (newer or older) library no
    longer has. Require the run to print its key package versions, and compare them with
    the versions the target will install before you accept "dry-run exit 0".
+   For "environment unchanged" claims (`pip freeze` before/after = 0 lines), re-run the freeze yourself under `env -u PYTHONPATH`: an inherited `PYTHONPATH` from the agent's own runtime adds or breaks packages and makes both a false diff and a false import failure.
 8. **Measured vs derived** — for every load-bearing quantity, ask whether the script
    *observed* it or *computed* it from a formula. Only observed values are evidence; see
    below.
@@ -100,6 +102,11 @@ and match them against every personal number, then substring-match the addresses
 the worker did not count rests on a judgement ("a farm address is not personal"). Report
 that judgement as a policy question for the user, not as a pass. The same matcher
 confirms a real zero in seconds, so run it even when you expect agreement.
+The same goes for "no sensitive text in the logged params/tags/artifacts" backed by eyeballing a sample ("checked 12 of 196"). Pull every logged value back out of the store (e.g. MLflow `runs/search` over all experiments) and match word 6-grams against the protected corpus (train texts). That turns a sampled judgement into a full count in about a minute; report `hits / values checked`.
+
+## Data migrations: reconcile fields against the source, not counts
+
+For a backfill/import card (records into a tracker, DB or registry), count equalities ("75 files = 75 runs", "57 API rows = 57 runs", re-run adds 0) prove coverage and idempotence only. Write the acceptance as a full per-field reconciliation against the source of truth: every numeric value vs the source file, every submission field vs the API, every derived tag (kernel, track, date) vs the document it was parsed from, with mismatch count = 0. Parsed markdown tables are the usual failure: two table rows glued onto one line make the parser copy one row's field onto its neighbours, and every count still matches. Also require tags that mark partial imports (`truncated`, `params_truncated`) on every source that lost values, and a refresh path for records whose source changes later (final scores after a deadline).
 
 ## Check the headroom of any adopted limit
 

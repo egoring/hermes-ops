@@ -211,7 +211,14 @@ injecting events — stop that thread rather than escalating to a kill.
 
 ## Switching one bot's model
 
+Read this section BEFORE answering "바꿔줘". A model id change needs no restart (step 3), so
+don't tell the user to restart or wait for idle workers just for it. A restart is only for
+adapter-level changes.
+
 1. Read the current block first: `grep -n -A3 '^model' ~/.hermes/profiles/<bot>/config.yaml`.
+   Back up `config.yaml` plus every SOUL.md and project AGENTS.md you will touch into
+   `~/.hermes/backups/<date>_<purpose>/`. After `config set`, `diff` the config against the backup
+   with the model line swapped back; the only difference should be that line.
 2. Set it through the CLI, never by hand-editing: `hermes -p <bot> config set model.default <model-id>`.
    Use a model id you can verify (current session's model, provider catalog) — an invalid id
    fails silently at request time, not at set time. Leave `reasoning_effort` alone unless asked.
@@ -240,10 +247,42 @@ injecting events — stop that thread rather than escalating to a kill.
    (or `sessions.model` in state.db). The bot's own answer naming the model proves nothing — it
    echoes config. Dotted ids (`x-5.5`) are normalized to dashed (`x-5-5`); set the dashed form.
    Back up as `config.yaml.bak_<ts>_<purpose>` first.
-6. Tell the user to start a fresh session (new channel mention, or `/new` inside a thread).
+6. Sweep the PROSE for the old model name. Grep all SOULs and the project AGENTS.md for both the
+   marketing name ("Fable 5.1") and the id (`fable-5-1`). Check these places:
+   - the bot's own first line ("running on …")
+   - the router's fixed announce line (`🔀 최종점검 → <bot> (<model>)`)
+   - other bots' SOULs that name it
+   - the ops docs' current-state rows: system map table, structure diagram labels, the final-check
+     doc's model row. Leave test records and history rows at the old value, with "(검증 기록은
+     <old> 때 값)".
+   - the Notion overview and map pages: back up, then `update_content`
+   - memory and `changes.yaml` (kind `model`)
+   - a new decision row
+   A stale self-description makes the bot misreport its model in every report.
+7. Tell the user to start a fresh session (new channel mention, or `/new` inside a thread).
    Gateway sessions never auto-reset on idle or daily boundaries, and a model switch invalidates
    the prompt cache — continuing the old thread resends its whole history uncached at the new
    model's price.
+
+## Discord "I couldn't connect to the AI model service … /login" = borrowed Claude Code login expired
+
+The bot profiles' anthropic pool #1 is `claude_code`, the Claude Code login borrowed from the
+Keychain item `Claude Code-credentials` / `~/.claude/.credentials.json`. The default profile
+(desktop chat) uses its own `.env` `ANTHROPIC_API_KEY`, so the desktop keeps working while every
+bot fails. The bots' #2 `env:ANTHROPIC_API_KEY` row in `auth list` does NOT act as a fallback: the
+pool logs `no available entries`.
+- Signature: `profiles/*/logs/errors.log` contains `OAuth access token has expired`, then
+  `Refresh token expired (invalid_grant) … terminally invalid`. Running kanban workers exit 78
+  (`terminal provider error`) → crashed → gave_up → blocked.
+- Fix: only the user can do it (browser OAuth). In Ghostty: `claude` → `/login` → Authorize.
+  Don't take "로그인했어" on faith. Check `claude auth status` for `loggedIn: true`. A login that
+  stopped halfway leaves the Keychain item with empty token fields (length 0, `expiresAt` 0).
+- Verify: `hermes -p <bot> chat -Q --max-turns 1 -q "reply with one word: OK"` for each bot,
+  then check `state.db` `sessions.model` and the reply. No `auth reset` and no gateway restart
+  were needed.
+- Recover: `hermes kanban --board <b> unblock <id>` for each card whose last `task_runs.error` is
+  exit 78. Tell the user that failed Discord messages are not replayed; they must send them again.
+- Seen after about 4 weeks of login age. Expect it again.
 
 Restart output warnings about a *stale service definition* or *profiles running their own
 gateway* are informational; report them and propose the fix (see Gateway topology), do not act

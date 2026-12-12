@@ -139,6 +139,8 @@ EOF
 | 폴더 이전 전체 | `~/.hermes/backups/20260928_mig/` |
 | 알림 구독 | `~/.hermes/backups/<날짜>_ops/<보드>_notify_subs.json` |
 | 문서·AGENTS | 각 git 저장소 이력 |
+| `.env` 백업 (12-12부터 암호화만) | `~/.hermes/backups/<날짜>_*/*.age` → `age -d -i ~/.config/age/hermes-backup.key <파일>.age > <복원 위치>`. 키 파일을 잃으면 열 수 없으니 따로 한 부 보관 |
+| 가드 플러그인 설치본 | `~/.hermes/backups/<날짜>_eg*/` (설치 전 `__init__.py`) |
 
 ## R8. 자동화 (no_agent cron, 토큰 0)
 
@@ -150,6 +152,9 @@ EOF
 | effort 변경·적용 + 최종점검 | 5분 | `effort_watch.py` | 📋 fable-bot 최종점검 배정, 🧠 실행 시작, 🎚 태스크 effort 지정(`reasoning_effort_set`), ⚙️ 프로필 기본 effort 변경(멘션), ✅ 봇 세션이 기본과 다른 effort로 실제 시작됨. 말로 요청한 최종점검이 xhigh로 돌았는지 확인용 |
 | 리소스 감시 / 사용량 보고 | 09·21시 / 09시 | `resource_alert.py` / `usage_report.py` | 기존 |
 | 대기 카드 깨우기 | 15분 | `kanban_wake.py` (default 프로필) | `SCHEDULED_UNTIL`이 지난 scheduled 카드를 다시 배정. 12회 넘으면 알림만 (`01_운영구조.md` §5.7) |
+| 대시보드 port-forward 감시 | 5분 | `hub_pf_watch.py` | 대시보드 주소가 2회 연속 응답 없으면 port-forward launchd 항목을 재시작하고 알림. 계속 실패하면 1시간마다 다시 시도. 회복도 알림 |
+| 구독 로그인 만료 예고 | 매일 09:10 | `claude_login_watch.py` | `claude auth status`의 로그인 만료가 3일 이내이거나 로그아웃 상태면 멘션. 자격 파일의 `expiresAt`은 몇 시간마다 자동 갱신되는 접근 토큰이라 보지 않는다 |
+| Langfuse 디스크 기록 | 6시간 | Langfuse 폴더의 점검 스크립트 | 볼륨 크기를 CSV에 남기고 경고선을 넘으면 알림(D39) |
 
 에이전트 cron (토큰 사용):
 
@@ -159,6 +164,10 @@ EOF
 
 전송은 공용 `_notify.py`(helper-bot 계정, 알림 채널). 복원: `hermes import ~/.hermes-backups/<zip>`.
 테스트: `kanban_watch.py --dry-run --since-id <과거 id>` / `weekly_metrics.py --dry-run` / `effort_watch.py --dry-run --since <epoch>`.
+
+보드를 도는 스크립트는 모두 **0바이트 `kanban.db`를 건너뛴다**(sqlite3 CLI로 없는 경로를 열면 빈 DB가 생기고, 그러면 `no such table`로 감시 cron이 매번 실패했다). 한 스크립트가 이 오류로 깨지면 같은 보드 순회를 쓰는 스크립트를 모두 함께 고친다.
+
+공개 저장소 커밋: `.git/hooks/pre-commit` → `scripts/leak_scan.sh`가 스테이징된 변경을 gitleaks + 로컬 금지어 목록(git 무시 파일) + 카드 id·긴 ID·키 모양 규칙으로 검사하고, 걸리면 커밋을 막는다. 막히면 내용을 고친다(`--no-verify` 금지).
 
 참고: `hermes config set agent.reasoning_effort <v>`는 "not a recognized config key" 경고를 내지만 게이트웨이가 실제로 읽는 키다(`hermes_constants.resolve_reasoning_config`). 경고를 없애려면 `--force`.
 

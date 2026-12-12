@@ -76,7 +76,9 @@ the launch with no extra round trip. Give the launch card its own pre-push re-ch
 one-push cap. For a read-only final check ("fix it all, then get the check"), create the
 check card now with `--parent <fix card>`: it waits in `todo` through any bounce and starts
 by itself on approval. Scope its body as `<base commit>..HEAD` plus "read the fix card's last
-approval and bounce history first", since the fix commits do not exist yet. If you already bundled
+approval and bounce history first", since the fix commits do not exist yet.
+
+**"Design, final-check, then proceed per your recommendation" (pre-approved).** Chain design → fable check → a reviewer-owned *proceed* card (`--parent <check card>`) whose body says: read the report, apply every 🔴 to the design (changelog section), decide each 🟡 with a reason, move 🔴 items that need a human decision or company data out of scope and report them, then create the implementation cards from the design's breakdown (count must equal the breakdown minus excluded items). Record the pre-approval as a decision entry naming the proceed card. A requirement the user adds while the chain is queued (e.g. a usability priority) goes into the queued design and check bodies with `kanban edit` — confirm with a grep of the stored body — not into a comment a later run may skip. If you already bundled
 them, say so plainly and give the user the stop path (e.g. Cancel in the platform web UI,
 since the CLI has no cancel) together with the rule you will apply if the run starts
 before the check returns.

@@ -33,6 +33,10 @@ Evidence comes from the profiles' own session stores, not from worker self-repor
 
 ## Live status, ETAs and machine load (step 5)
 
+**Every status or ETA answer starts with a sweep for `blocked` cards in the chain.** Query all non-done cards with status and `worker_pid` from the board DB, not only the ones you remember as running. A worker that hits a spec gap (a DB constraint or hard-coded list the spec did not mention) blocks with `needs_input`, nothing wakes you, and every downstream card idles behind it. A design-level block is yours to decide: choose (fold into the same card vs a new card), comment the decision without loosening any threshold, and `unblock` in the same turn, then admit the idle time in the reply.
+
+**Estimate chain ETAs from measured run time, not feel.** `select id, sum(coalesce(ended_at, strftime('%s','now')) - started_at)/60 from task_runs group by task_id` gives implement+review minutes per finished card; map each remaining card to finished cards of similar scope, sum along the dependency path, and give a range plus the reasons it slips (rejection rounds of 30–60 min, machine stalls).
+
 **Before quoting an ETA, read the live process, not the output folder.** Take `ps` for the
 running command (flags such as `--fresh` mean the worker restarted from zero), and take the
 progress line of the log it writes (`[k/N]`). Then compute the rate from two timestamps.

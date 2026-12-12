@@ -64,7 +64,7 @@ def main() -> int:
 
     for bdir in sorted(p for p in BOARDS.iterdir() if p.is_dir() and not p.name.startswith("_")):
         db = bdir / "kanban.db"
-        if not db.exists():
+        if not db.exists() or db.stat().st_size == 0:  # 0바이트 빈 DB는 건너뜀
             continue
         b = bdir.name
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=10)  # 읽기 전용

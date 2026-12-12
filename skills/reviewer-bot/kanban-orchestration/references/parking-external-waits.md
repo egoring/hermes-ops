@@ -12,6 +12,13 @@ open parent) routes the card to `triage` (`block_loop_detected`). With
 `auto_decompose: true` the decomposer then splits the root into child cards assigned to
 the root assignee, which start running at once and can duplicate live work.
 
+## Split instead of parking when only part of the card waits
+A card that has already done most of its work and parks for an external quota (a source site's daily traffic limit, an API reset) holds every child behind it until the reset. If the delivered part can be verified on its own, split the card instead of letting it wait:
+1. Comment on the parked card: finish now with what was fetched, list the pending items exactly (URL + target row) in its report as the follow-up's input, and keep the audit lines that miss as **FAIL + pending count**. Do not rewrite the check to pass, so the split cannot read as a loosened gate.
+2. Create a follow-up card `--parent <first card>` carrying the **original target counts**. Its first step is a clock check that parks itself with an absolute `SCHEDULED_UNTIL=<reset + margin>`. Next it confirms the source is unblocked (re-park +2 h on failure, `block` after 3 days). It also checks that no sibling card is loading the same DB (+1 h if one is). Finally it re-applies anything downstream that already ran, such as redirects or cache revalidation.
+3. `unblock` the parked card (no worker is attached to a `scheduled` card) and confirm a worker pid appears within a minute.
+Tell the user it is "순서 나누기, 기준 완화 아님" and name both cards.
+
 ## How to park a card that is in `review`
 `schedule` only accepts todo/ready/running/blocked, so run these in one command:
 

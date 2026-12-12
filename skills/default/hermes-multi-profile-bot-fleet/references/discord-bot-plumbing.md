@@ -181,18 +181,32 @@ Work from the gateway outward. Each step rules a layer in or out:
    user's last answered message means it never reached Hermes. The usual causes are another
    thread, a channel post without a mention, or a send during a disconnect window. Ask them to
    resend in the same thread and watch for the line.
-3. Inbound present but the reply is ~200 chars with `api_calls=0`: look for `No Anthropic
-   credentials found` / `refresh token ... terminally invalid` in the bot's `agent.log`. The
+3. Inbound present but the reply is ~200 chars with `api_calls=0`, or the user pastes "I couldn't
+   connect to the AI model service … Use /login": look for `No Anthropic credentials found` /
+   `refresh token ... terminally invalid` / `invalid_grant` in `profiles/*/logs/agent.log` (not
+   `gateway.log`, which stays clean). The
    shared OAuth login died, usually for every profile at once, so probe each bot with a one-shot
-   `chat -Q`. `hermes -p <bot> auth list` shows the source: `claude_code` means the bots borrow
+   `chat -Q`. The desktop/default profile may keep working on its own `.env` token, so "this chat
+   works" proves nothing about the bots. `hermes -p <bot> auth list` shows the source: `claude_code` means the bots borrow
    Claude Code's login — confirm with `claude -p "ok"` (`OAuth session expired`), then the user
    runs `claude` → `/login` once in their own terminal (browser flow; you cannot do it) and that
-   fixes every profile. Otherwise `hermes -p <bot> auth add anthropic` per profile. Verify per bot
+   fixes every profile. Otherwise `hermes -p <bot> auth add anthropic` per profile.
+   When the user says "로그인했어", check `claude auth status` (`loggedIn: true`) BEFORE probing the
+   bots: the browser step is easy to leave unfinished, and a half-done flow leaves the keychain item
+   present with empty `accessToken`/`refreshToken` and `expiresAt` 0 (inspect key names and string
+   lengths only, never values). If still `false`, say so in one line and ask them to finish `/login`
+   until "Login successful". Then verify per bot
    with a one-shot and a fresh `API call #1: model=` line in its `agent.log` — no gateway restart.
    After re-login the token may live only in the macOS keychain (`~/.claude/.credentials.json`
    absent); that is fine if the one-shots succeed. Offer the long-lived `claude setup-token` in
    the bots' `.env` as the alternative when expiries recur (bots and Claude Code share one
-   refresh token). Kanban tasks that crashed during the outage need re-running.
+   refresh token). Kanban tasks that crashed during the outage need re-running: list them per board
+   from `task_events` (`kind in ('crashed','gave_up')` since the first auth error, read-only) and
+   report the count up front. Their last `task_runs.error` reads `terminal provider error (exit
+   78)`, which is how to tell them from real blocks. They sit in `blocked` with a cause unrelated
+   to the card, so unblock them (`--board <b>`) only after the bot one-shots pass, then confirm
+   `running` a dispatcher tick later. Discord messages that got the error are not retried; tell
+   the user to resend them in the same thread.
 4. Replies are posted but the user saw nothing: quiet hours suppress @mentions, so there is no
    phone notification. Tell them to open the thread.
 

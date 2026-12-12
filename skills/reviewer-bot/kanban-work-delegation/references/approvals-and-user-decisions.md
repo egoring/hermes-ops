@@ -27,6 +27,14 @@ When he later confirms the value, ask first whether he means the exact boundary 
 3. A fable card follows as the prep card's child.
 4. Create the side-effect card only after reading the report: zero must-fix items means go; anything else goes back to him first.
 Do not pre-create the push card as a child of the fable card. It would release on the report's mere completion.
+**When the final check is requested after implementation cards already started**, the check covers the plan, not a gate in front of it:
+- `link <fable card> <card>` for every card that has not started yet, so the report gates it; check `show <card>` → parents.
+- Running cards keep running (a worker-held card gets comments only). Say so in the reply, state why that is acceptable (local, reversible) and offer a "stop at the current step and schedule" comment if he wants a hard gate.
+- Hold protected-file edits (AGENTS rule lines) until after the report; put the draft in a file the checker reads.
+- Facts you discover while the check runs go to the fable card as "verify independently" comments, not as verdicts.
+- A pre-approval such as "결과 오면 추천대로 진행" covers the report's fixes only: record it on the fable card, and still ask for rule breaches, irreversible steps, gateway restarts and approval-prompt edits.
+
+**An approval posted as a comment can miss the run it was meant for.** A card in `review_requested`/review can be completed by the dispatched review run minutes after your "사용자 승인: …" comment, and nothing then executes the approved work (the review only judges the submitted checklist). After posting, re-check `runs <id>` at the next turn; if the card reached `done` without acting on it, say so to the user and carry the approved step into the next card's body (quote the approval and its scope) instead of reopening the done card.
 
 **Re-check `runs <id>` before telling the user a card is "in progress".** A CPU card can finish and be reviewed within 15–20 minutes. A status claim made from a check several turns old misleads every decision he makes next.
 

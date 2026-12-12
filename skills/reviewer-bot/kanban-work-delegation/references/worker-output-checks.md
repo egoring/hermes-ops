@@ -4,6 +4,7 @@ Load when writing a status report, when a helper-bot card blocks, or when a coll
 
 ## Status reports
 - **List every card that changed state since the last report** (`kanban list`, then `runs <id> | tail -1` for each card you mention). Review workers approve and complete cards between your turns, so a card last seen `running` may already be `done` with a result the user has not heard. Report that result first, recomputed from its artifacts, instead of describing the card as in progress.
+- **Check the client-facing services, not only the cards.** When the project has a demo/public URL, run its status script (or curl the URL with auth) in every status reply. A host-wide process die-off (a worker run crashed with `managed worker lost`, Docker containers' `StartedAt` clustered at one time, the tunnel daemon gone) gets repaired only partly: the restarted worker brings back the dev servers its card needs, and the demo stays down unnoticed until its next deploy card. Report it with the evidence (which ports/processes are down, start times, boot time unchanged), say the cause if known or "모름", and offer the restart with its recovery time instead of waiting for the next demo card.
 
 ## Routing collection work
 - **Mechanical collection that needs a script (batch CLI calls, metadata sweeps over dozens of refs) goes to coder-bot ending in `kanban_complete` with no review, not to helper-bot.** helper-bot handles single queries and blocks with `needs_input` when a loop or script is required.
