@@ -67,7 +67,7 @@ df -h ~ | tail -1
 |---|---|
 | 1 | `grep -c osascript ~/Library/LaunchAgents/ai.hermes.gateway.plist` → 1 이상이면 래퍼가 돌아온 것 |
 | 2 | (승인) 래퍼 재제거: 백업 `ai.hermes.gateway.plist.bak_osascript_20260925_2232` 와 새 plist를 diff 해서 `ProgramArguments`만 옮긴다(새 plist의 다른 변경은 유지). `launchctl bootout gui/$(id -u)/ai.hermes.gateway && launchctl bootstrap gui/$(id -u) <plist>` |
-| 3 | 봇 3개 connected, CPU 확인 `ps -o pid,%cpu,command -ax \| grep -i "hermes.*gateway" \| grep -v grep` |
+| 3 | 봇 4개 connected, CPU 확인 `ps -o pid,%cpu,command -ax \| grep -i "hermes.*gateway" \| grep -v grep` |
 | 4 | 모델 ID가 새 카탈로그에 있는지 (`R2` 1번 명령) |
 | 5 | 행동 테스트 T3·T5·T6 |
 | 6 | kanban 도구·CLI 옵션 변화: `hermes kanban create --help` 를 이전과 비교 |
