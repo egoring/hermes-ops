@@ -53,6 +53,13 @@ and what is out of scope (deferred cards). Steps that need kanban CLI writes go 
   split the list into "final-checked" and "reviewed only", and say whose eyes saw each item
   (review worker, your own measurement, nobody, as for a no-review helper doc card). Offer the next
   final check, and fix any known 🟡 first so one check covers it. The user must say "최종점검".
+- **When the user says "추천대로" to the check's findings:**
+  - Make a fix card for each 🔴, plus one bundle card for the small 🟡s.
+  - Fold any 🟡 that touches a component an existing card already edits into that card as a comment. Do not open a second card on the same component.
+  - Make every fix card a parent of the deploy/demo card.
+  - Write each accepted criterion correction into the spec card, the design doc and the decisions file ("정정", with the evidence), so the next check does not flag it again.
+  - Tell the running measurement card by comment if the check found its tool wrong.
+- **Tag every recommended action with the phase that first needs it (now / before the next phase, e.g. rehearsal / at launch).** Fix cards carry only "now" and "before next phase" items; launch-only items (a DNS/proxy entry for an old domain whose redirect rows already exist in the DB) go to the decisions file as a deferral with the one-line how-to, not into the current fix card. Proposing a launch-time config change as part of a pre-rehearsal fix drew "isn't that not needed yet?" — check whether the item's absence changes any criterion of the next phase (e.g. it is only a reference line in the verifier) before recommending it now.
 - Put an unverified deploy↔commit gap in the body as a priority check, e.g. an image tag built from
   the previous HEAD (`<sha>-dirty`).
 - Fable's verdicts are evidence, not the conclusion (10/21 its 'high confidence' crash cause had a
@@ -77,8 +84,20 @@ Only when the user asks for a final check. In the card body:
 For a final check of an **implemented app with a live dev stack** ("지금까지 한 거 최종점검"):
 - First confirm the running dev servers are built from that HEAD: process start time (`ps -o lstart`) and web `.next/BUILD_ID` mtime later than the last commit touching each app, and no stale duplicate api processes on other ports (`lsof -iTCP -sTCP:LISTEN`). A stack left on an old build makes the checker's live measurements test different code and shows the user broken pages; restart it via a coder card before dispatching, or list it as the first priority check.
 - Pin four things: git commit + tree hash (`git rev-parse HEAD HEAD^{tree}`), a docs MANIFEST (`shasum -c` count), a separate sha list for git-ignored pipeline outputs (e.g. `tools/migrate/out/*.csv`), and the dev DB row counts per key table with the exact `psql` invocation. Confirm the board has no open card that could commit during the check.
+  - Committing the card spec and stance file moves HEAD past the pinned commit. Write that exception into the body ("after `<pin>` only these two doc paths may differ — `git diff --name-only <pin> HEAD` outside them is a priority finding") and run that diff yourself after committing; otherwise the checker's first finding is your own commit.
+  - Pin the demo separately when it runs an older approved commit than HEAD, give `git diff --stat <demo> <HEAD> -- apps packages`, and make "this diff does not change the public screens" a criterion.
+- **When a verification tool was fixed after its own first dry-run and then passed on the same data, make the checker judge each fix**: genuine tool defect vs loosening that made the result pass (diff of the first-run output dir against the final one). A reviewer pass of "N/N after fixes" does not separate the two.
+- **After an infra incident since the last check (disk full, Docker/DB restart, forced kill), add a data-integrity part**: per-table row counts vs the last check's DB copy plus the cards that changed rows since, an index/amcheck pass, and object-store objects vs DB references, on the dev DB and the live demo DB. Health endpoints answering 200 after the restart are not integrity evidence.
+- Require `kanban_heartbeat` notes `진행 k/N` per criterion in the body. Without them a mid-run "결과 아직?" can only be answered from processes (copy ports listening, headless browsers, output dir, `fa_fc*` DB existing) and an ETA by analogy with the last check's duration, which you must mark [추정].
 - Split into parts with separate verdict lines: ready for the next phase (re-measure the spec's numeric criteria that the dev stack can measure; pre-estimate the staging-only ones), the user's data-quality ask (sample checks against the live source with an independent parser, at the level the user sees — rendered HTML, not API JSON), and design-doc ↔ implementation consistency (per changed section).
 - Constraints for the checker: never restart shared containers or the running api/web; run api-stop or build experiments as a scratch pair on other ports; do write experiments on a `pg_dump` copy under a different DB name and drop it afterwards; name any maintenance card running at the same time (cache cleanup) as a possible transient cause.
+- **"Check what we have so far" while cards keep landing.** Do not stop the chain. Instead, freeze a copy and check the copy:
+  - Pin HEAD and have the checker create a worktree of it.
+  - Take a `pg_dump -Fc` of the dev DB, record its sha256, and have the checker restore it into a NEW database name that it keeps.
+  - Have the checker build and run the api and web from that pair on its own ports. The live main, dev servers and demo are reference only.
+  - Scope the check to the cards done since the last check. Cards still in review are judged on their state in the copy; unmerged ones get risk notes only.
+  - List the cards approved with a changed or missed criterion as "정정 정당 / 결과 보고 완화 / 판단 불가" items. Your stance file holds your view of them and is opened only after the checker's conclusion.
+  - Defer optional queued cards to cut load. `schedule` refuses a card that is already scheduled, so leave a comment instead: "if the check card is running when you wake, re-schedule +1h".
 - In "what reviewer did not verify", list honestly the cross-doc content diff, criteria never measured in one place, and audit findings you never closed (e.g. "N doc numbers differ — fixed? unknown").
 
 **While a final check runs, keep the independent work moving.** This user asks "what does not
@@ -171,6 +190,12 @@ check the design itself, not an artifact:
    on the open checker card a comment naming the spec path, the review points as numbered
    items, and "report the two designs' 🔴/🟡/🟢 separately". A shared trainer then gets one
    check, and the two verdicts stay apart.
+   **Variant: the user pre-approves "최종점검 후 추천대로 진행".** Do not wait for him after the check. Chain a third card for yourself with `--parent <checker card>`: "apply the check, then create the implementation cards". Its body says:
+   - Apply every 🔴 to the design doc, with a change log in the doc.
+   - A 🔴 that needs a person or company input is cut from the implementation scope and goes to the user.
+   - Turn each user-decision 🟡 into a Y-item with a default. Implement the default in dev only, write the revert path down, and list the Y-items for the user.
+   - Create the cards of the design's card breakdown. Parallel-safe cards get no parent.
+   Record the pre-approval in the decisions file. Put the user's stated priority (e.g. "usability first") into the design and checker bodies as numeric criteria the implementation cards inherit.
 4. Adopt the checker's 🟡 that change a threshold, a test procedure or a branch rule before the
    coder card exists, not in review: write them as a numbered "amendments — this section overrides
    the sections above" block (each with the evidence you re-derived from the checker's output),

@@ -39,6 +39,8 @@ SCRIPTS = [
     ("hermes/plugins/skill-label-guard/plugin.yaml", "plugins-src/skill-label-guard/plugin.yaml"),
     ("hermes/plugins/channel-skill-autoload/__init__.py", "plugins-src/channel-skill-autoload/__init__.py"),  # 채널 자동 로드 우회
     ("hermes/plugins/channel-skill-autoload/plugin.yaml", "plugins-src/channel-skill-autoload/plugin.yaml"),
+    ("hermes/hub_pf_watch.py", "scripts/hub_pf_watch.py"),            # 대시보드 port-forward 감시·자동 재시작 (cron, 5분)
+    ("hermes/claude_login_watch.py", "scripts/claude_login_watch.py"),  # 구독 로그인 만료 3일 전 알림 (cron, 매일)
 ]
 SCRIPT_DEST = REPO / "scripts"
 

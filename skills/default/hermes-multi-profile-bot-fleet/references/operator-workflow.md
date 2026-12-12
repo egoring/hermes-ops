@@ -52,7 +52,14 @@ answer keys) as "fix before first real run".
 
 ## Reporting to this user — notifications, outside advice, research
 
-When the user says "끝나면 알려줘" about a kanban card, don't poll: subscribe this chat —
+When the user says "끝나면 알려줘" about a kanban card and wants to be TOLD (they may be away from
+the desktop), prefer a zero-token card-status cron that posts to the alert channel: a script reads
+the card's `status` (DB `mode=ro`), posts one line per transition (🔎 review, ✅ done, ⛔ blocked
+with `payload.reason`, done/blocked with a mention), stores `{status, final}` in a state file
+seeded with the CURRENT status so the first run is silent, and goes quiet after done. Register it
+`--no-agent --deliver local`, name it "…(끝나면 삭제)", test with a mocked `_notify.send` (one
+send, then silence), and remove the cron when you report the result. Tell the user where the
+alert will appear. When instead the agent should act on completion, subscribe this chat —
 `hermes kanban --board <b> notify-subscribe <id> --platform local --chat-id <chat> --chat-type dm
 --delivery-mode notify+wake`, with `<chat>` taken from the latest `inbound message: platform=local
 … chat=local-<hex>` line in `gateway.log`. On the wake, read the deliverable, re-verify its
@@ -159,7 +166,61 @@ project-word grep, per-bot `terminal.cwd` + model, board `default_workdir`, gate
 osascript count, CPU, ERROR count since last restart, per-bot connected lines), kanban
 non-done tasks, venv import + one real data read, memory files grepped for old paths, disk.
 Separate "new findings" (with a proposed fix and a question) from "all green" rows, and fix your
-own stale memory entries in the same pass. For "improvement directions" or "설정 체크" questions,
+own stale memory entries in the same pass.
+
+When the user asks "또 다른 이상 있는지 전체적으로 점검", run these checks in addition to the list above.
+Rank the findings 🔴/🟡/🟢, and give each one a proposal:
+- Events that happened between alert runs: count timestamped `ERROR` lines from the last 24 h in
+  every `profiles/*/logs/errors.log`. `[Errno 28] No space left on device` means the disk filled
+  up between two runs of the resource alert. Compare how often that alert runs (`cron list`
+  schedule, `DISK_PCT`) with how fast the disk can fill. Discord `Attempting a reconnect` lines
+  at the same minute are a side effect of the full disk, not a separate finding.
+- Login: run `claude auth status` and read `loggedIn` and `loginExpiresAt`. All bots share this
+  login, so it is a fleet-wide single point of failure.
+- Overdue dated judgments: compare the judgment dates in the memo and decision rows (guard
+  re-observation, D-number reviews) with today's date. For one that has passed, compute the
+  numbers now and report a verdict, instead of only listing it as "pending".
+- Installed vs source plugin hashes. A `done` fix card whose code was never installed is easy to
+  lose track of.
+- Long-blocked cards (3+ days): read the last `blocked` payload `reason`/`kind` before you
+  recommend archiving. Most are deliberate holds, such as user postponement or `needs_input`
+  waiting on a user action. Report the user action each one waits for.
+- Repos: count uncommitted changes by type (untracked results vs modified tracked files vs
+  submodule pointers vs tracked `__pycache__`). Propose committing only the tracked rule files,
+  not a blanket commit.
+- Hub pages, the last backup's cron output, and `find ~/.hermes/kanban -name kanban.db -size 0`.
+When the user then answers "추천대로" without having picked an option, choose and execute the
+reversible, local parts. Examples: installing a warn-mode plugin, deleting 0-byte DBs. Stop at
+anything that spends bot tokens (new cards), commits or pushes, or deletes on another machine.
+Present those as a short decision table with ONE recommended action per row ("직접 하시거나…" is
+not a recommendation). A second "추천대로" to that table authorizes exactly its rows: create the
+card, make the local commit (only the files named; a repo with no remote needs no push), run the
+remote delete. Pushes and gateway restarts still need their own OK.
+
+Running a delete that a blocked card could not (terminal refused `rm -rf`): treat the card body's
+path list as the only scope.
+1. Re-measure each listed path on the target host and compare with the sizes the card recorded.
+2. Confirm the card's archive/md5 outputs exist locally with the counts its comment states.
+3. Confirm nothing running uses the paths (`ps`, `fuser`).
+4. Delete path by path, literal paths, no wildcards; leave look-alikes the list omits (another
+   `*_smoke` dir).
+5. Re-check free space, that the protected dirs it names are intact, and the remaining matches.
+6. Post the numbers as a card comment, then `hermes kanban --board <b> complete <id> --summary
+   …` (complete works from `blocked`).
+
+## Cron cleanup ("쓸데없는 크론 삭제")
+
+1. List every profile's jobs (`hermes [-p <bot>] cron list` for default and each bot). Candidates:
+   - `[completed]` one-shots;
+   - `[paused]` watchers whose target ended. Prove the target ended from the project `AGENTS.md`
+     deadline plus zero open cards on its board.
+2. Keep active jobs even when their names look stale, until you have read the script docstring.
+   A job named after an ended project can guard a machine that a live project still uses.
+3. Back up each profile's `cron/jobs.json` to `~/.hermes/backups/<date>_cron_cleanup/`. Remove the
+   jobs with `hermes [-p <bot>] cron remove <id>` and leave the script files in place.
+4. Re-list the jobs and report the deleted ones (profile | job | reason) and the remaining count
+   per profile. Name any jobs to revisit after a pending judgment date, such as the eval
+   collectors once their judgment is done. For "improvement directions" or "설정 체크" questions,
 follow `references/fleet-design-doc.md` → Evolving the design from data / Auditing per-bot
 config (all boards, runtime model from logs, `model.default` vs `delegation.model`). When the user
 asks "한번 더 확인해줘", re-derive each claim with a wider scope and report a claim → re-check →

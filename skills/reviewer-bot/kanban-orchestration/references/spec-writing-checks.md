@@ -8,9 +8,11 @@ defect. Run these checks first.
 - Search the repo for an existing implementation
 - Check the semantics of a geometric change
 - Read the code before an operational instruction
+- Search and lookup features: gate on what users actually type
 - Copying a public notebook
 - Latency, throughput and resource gates (live systems, dashboards, services)
 - When the defect is in the spec
+- Deploy and migration prep: gate on a run from an empty stack
 - Premise details: borrowed components and reused label mappings
 - Throwaway feasibility probe
 - Rejected approaches and multi-view augmentations
@@ -35,6 +37,20 @@ not work". Spell out each view's transform and the position/encoding updates
 Resume, restart, kill or swap instructions to a running chain depend on what the code
 saves and re-seeds. Read the state-save and seeding lines before writing "resume from
 epoch N" (see project-competition-lifecycle compute notes on resumed seed replicates).
+The same holds for every endpoint, route or script path a criterion names: grep the router
+(`@router.get("/healthz"` under a `/v1` prefix) and `curl` it once before writing it into the
+card — a wrong path turns a passing smoke into a block.
+
+## Search and lookup features: gate on what users actually type
+- Before calling a search change done (or briefing a final check), probe the live API with the
+  obvious queries a visitor types: each category name and its common synonyms, each brand in
+  local and Latin spelling, the common misspelling, and **brand + kind combined** ("<brand>
+  <kind>", with and without the space). Gates that list only single tokens pass while the
+  combined form — the most common real query — returns 0 rows or another brand.
+- Put a holdout set in the card (10 or so queries written before the run, "do not change after
+  results") next to the reported failure set, plus a regression set (model numbers, aliases,
+  name queries) that must not move; the reviewer can then diff base vs head over all of them.
+- Keep synonym and spelling tables as editable data (seed + settings/table), not code.
 
 ## Copying a public notebook
 Pin the scored version (page `Best Score ... V<n>`), not whatever `kernels pull` returns,
@@ -69,6 +85,18 @@ FAILs that are spec/measurement artifacts and need a review round to untangle.
   Require the repro to fail on the old code and pass on the new.
 - **Measurement that needs synthetic kanban activity cannot run inside a worker**
   (see worker-limits-and-test-boards.md); put the reviewer-run step in the first body.
+
+## UI-change cards on a project with a live dev/demo stack
+A merged change does not appear on the running `next start` / demo build until that build is rebuilt and restarted. Users read the demo URL, so they report "nothing changed" after a run of approved cards. For cards that change visible pages:
+- End the card with **"반영까지"**: rebuild from main HEAD, then restart only the process serving that port (record its pid before and after, and leave api, Docker and other ports alone). Warm the cache, re-run the demo `up.sh`, and add a completion criterion measured on the public URL with build hash = HEAD.
+- When several worktree cards merge in parallel, keep them off the shared port. Add one refresh card after the merges instead.
+- To answer "has the page changed?", compare the server start time (`ps -o lstart`) and `BUILD_ID` mtime against the merge times. Probe the live URL for one marker string per card, then split the answer into "live", "merged but not live" and "still in progress".
+
+## Deploy and migration prep: gate on a run from an empty stack
+Health checks on a freshly started stack plus a validation tool run against the already-loaded dev DB both pass while the real first step is impossible: no command could create the first admin under `FA_ENV=prod` (the only account command was dev-only), so the documented load, which logs in as an admin, could not start. For any card that prepares a deploy, migration or rehearsal:
+- Add a criterion that starts from an **empty** stack (new compose project, empty volumes, prod env) and runs the documented sequence through the first step that needs credentials or seed data (e.g. load up to the stage before file uploads), with per-stage exit codes and row counts = seed.
+- Grep the CLI/docs for how every credential the runbook consumes (`*_ADMIN_*`, API keys) is first created in that env; a missing bootstrap is a 🔴 before rehearsal, not a rehearsal finding.
+- Bootstrap pattern that passed design: a one-shot command that works in every env only while zero admin rows exist (disabled included), writes credentials only to a new 0600 file (refuse if it exists) or to stdout for a host-side redirect via `docker compose exec -T` (not container logs), writes one audit row, and offers a human mode (forced password change + TOTP enrolment at first login) and an automation mode (TOTP pre-enrolled). Rejected: allowing the dev-account command in staging (dev accounts leak into prod), env-var auto-creation at boot (password lives in config).
 
 ## When the defect is in the spec
 Say so in the request-changes reason ("defect in the spec reviewer wrote; coder

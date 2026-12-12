@@ -119,7 +119,11 @@ implementation if nothing else is wrong, record the criterion as **unmet against
 number**, quote the measured values and the design-level limit, and hand the user
 "accept as override / fix (with its cost)". If you already relaxed it, say so to the user with
 a leading `정정:` and comment the correction on the card. Before writing any timing gate,
-read the mechanism's period (poll interval, cron, TTL) so the number is reachable at all.
+read the mechanism's period (poll interval, cron, TTL) so the number is reachable at all. The
+same reachability check applies to coverage and tolerance gates: a "≥90% of the work matched"
+gate must exclude parts the method structurally cannot match (e.g. a half that is not a mirror
+of the analysed half), and a tolerance must exceed the measurement's own noise at the settings
+the card prescribes (a 1-shot estimate cannot meet a tolerance a 64-shot run barely meets).
 
 ## Before a gated card starts, fold the final-check findings into the spec
 
@@ -238,6 +242,8 @@ how a headline cause ends up refuted by the consultant instead of by you.
 This matters for reporting too: name your own overturned calls as explicitly as the worker's.
 A verification log that only ever catches the worker is not measuring itself.
 
+- references/probe-and-gate-design.md — read before a card that compares solutions (align exact symmetries first), sets a target against a public value under a stricter margin, runs a count test (write Y_crit and power), closes a path on a lower bound (candidate-set scope, lazy real-pricing loop), or cites scratch files/tools.
+
 ## Writing cards
 
 - Front-load facts you already verified, with the exact numbers, so the worker doesn't redo them.
@@ -343,8 +349,10 @@ Card rules for tiers 2–3:
   order; a worker that blocked "waiting on the remote platform only" otherwise sits until someone looks.
 - Subscribe the final/decision card with `--delivery-mode wake` so the orchestrator verifies and
   summarizes; intermediate coder/helper cards get `notify` (user cost rule 10/27).
-- A completed card's notification summary is **truncated** — always open the card and the
-  artifacts rather than acting on the notification text.
+- A completed card's notification summary is **truncated**, and so is `hermes kanban runs <id>`
+  (~120 chars per line). Read full run summaries and review verdicts with
+  `hermes kanban show <id> --json` (`runs[].summary`, `comments[].body`; a model pin shows as
+  `model_override`), then open the artifacts rather than acting on the notification text.
 - **`kanban_request_changes` is refused ("task is not in an active review run") once the card
   has left `review`.** A stray `kanban_complete` from another session — one that defaults to the
   env task id — can close the card you are reviewing mid-verdict, leaving it `done` with a

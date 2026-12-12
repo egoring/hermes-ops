@@ -23,6 +23,8 @@ trials) must say, in the body:
 If a worker already blocked on the guard, it was a spec error: say so in a comment ("spec
 correction, not a rejection, 0/3") with the steps above. It does not count as a round.
 
+Cards a reviewer worker run creates with `kanban_create` get the creating card's thread subscription copied a few seconds later (`subscribed: false` in the create reply is not final); confirm with a read-only `sqlite3 -readonly <board db> "select task_id,delivery_mode from kanban_notify_subs where task_id in (...)"` instead of trying `notify-subscribe`, which the worker guard refuses.
+
 The same worker terminal guard refuses `hermes update ...` (even `--check`/`--plan`); run those
 read-only commands yourself and attach the output.
 

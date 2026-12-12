@@ -9,5 +9,6 @@
    - 테스트용 파일은 `$TMPDIR`나 pytest tmp_path에만 둔다(`~/.hermes` 아래 금지).
    - 배포가 있으면 이전 태그와 롤백 명령을 기록한다.
    - 커밋은 1개만 하고, 커밋 후 `git status --porcelain`이 0줄이어야 한다.
+   - 프로세스 종료는 `lsof -nP -iTCP:<포트> -sTCP:LISTEN -t`로 얻은 pid 하나에만 `kill <pid>`. `pkill`·`killall`·`kill 0`·패턴 종료 금지(macOS pkill은 뒤 인자를 패턴으로 받아 사용자 프로세스 전체를 끈다).
 
 <!-- 리뷰 없는 helper-bot 카드는 3번 대신 "kanban_complete로 끝냄, 사전 확인이 하나라도 실패하면 kanban_block"으로 바꾼다. -->

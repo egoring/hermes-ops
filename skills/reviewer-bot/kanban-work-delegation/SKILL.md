@@ -123,9 +123,12 @@ check that it actually addressed the comment before relaying it.
 Intermediate coder/helper cards: `--delivery-mode notify` (user cost rule 10/27). `wake` only for a
 phase's final card, a card needing a user decision, and fable cards.
 
+**CLI subscribe shape (always):** `--guild-id <guild> --parent-chat-id <channel>`, an explicit `--delivery-mode`, and **no `--user-id`**. Read guild/parent from `state.db` `sessions.origin_json` for the thread. Rows created with `--user-id` and no mode list fine in `notify-list` but their cursor never moves, so nothing arrives; copying the user id from the gateway origin JSON is the tempting mistake.
+
 Subscription commands, `notify` vs `wake`, moving a project's alerts to a new thread, live-progress
 crons and the user's quiet hours (23:00–09:00 local): `references/result-delivery.md`. ETAs,
 "is this overloading the machine?" and your own status scripts: `references/monitoring-and-audit.md`.
+**Every status/ETA reply begins with a board-DB sweep for `blocked` cards** — a `needs_input` block mid-chain wakes nobody and stalls everything downstream; decide design-level blocks in the same turn.
 
 ### 5b. Pause and resume on the user's word
 
@@ -230,11 +233,14 @@ or a notification looks stale. Always on:
   comment pointing to the survivor, and kill its worker.
 - Close a card that met its stated goal even if the result disappointed; put the performance
   question on a new card.
+- **Name a crash cause only after grepping every profile's logs at the crash minute for `No space left on device` / `Errno 28`** (`grep -h "<YYYY-MM-DD HH:MM>" ~/.hermes/profiles/*/logs/*.log`). A "provider failure, retrying in place" line can be the symptom of a full disk (session DB writes fail first), and relaying it as a provider outage costs a 정정 and leaves the disk filling. If ENOSPC shows up, lead with the disk (local-disk-cleanup).
 
 ## References
 
 - `references/recovery.md` — headless approval workarounds, crashed-but-alive forensics and
-  the scarce-quota guard, resource-limit re-scoping, dispatcher state-machine traps
+  the  scarce-quota guard, resource-limit re-scoping (incl. splitting a card parked on an
+  external daily quota), post-stall/restart sweeps (verify the restart happened, mid-load
+  crash → idempotent rerun), the "login seems broken" sweep (provider sign-in rejection, exit 78, on every board), dispatcher state-machine traps
   (`triage`, failure limit, parent/child promotion), taking over a card another session
   stopped, and moving delivery to a new chat thread.
 - `references/verifying-worker-results.md` — verification gates before relaying any worker

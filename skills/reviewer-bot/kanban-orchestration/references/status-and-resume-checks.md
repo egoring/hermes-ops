@@ -88,6 +88,19 @@ The user is about to power off the host that runs the board's workers. One batch
 4. **Move scratch-only artifacts into the project** (summary screenshot decks, build scripts that made the deliverables, probe outputs the next step cites) — scratch is pruned after 24 h idle, which a weekend shutdown exceeds. Comment on the live card to commit them with its docs commit so the tree ends clean.
 5. On the follow-up "진행하는 거 있나": re-run the batch (list, runs, worker pid alive, `git status` empty, last commits) and answer "safe to power off" or what is still live; containers stopping with the host is fine.
 
+## "Can I restart the gateway now?"
+
+The kanban dispatcher runs inside the gateway, and every worker (`kanban_worker_client`) is its child process, so a restart kills all live runs on **every** board, not just this project. Check before answering:
+- For each `~/.hermes/kanban/boards/*/kanban.db` (read-only), `select id,title from tasks where worker_pid is not null`. For each pid, confirm with `ps -o ppid=` that its parent is the gateway pid.
+- Killed runs come back as `crashed`, and a card whose effective retry limit is 1 goes straight to `gave_up` and needs a manual revive. Downstream `--parent` chains then stall.
+If any worker is live, recommend restarting in the gap between chained cards (after the running card completes, before its child is claimed). Name the cards that would die on each board. If the user must restart now, say you will check every killed card afterwards and re-dispatch it. If no worker is live, say restarting is safe. The current chat turn is cut either way, which is harmless.
+
+## "Did the login drop?" / "is this running on Opus?"
+
+Answer from records, not config alone:
+- **Login/credential drop:** `select task_id,id,outcome,error from task_runs where started_at > <recent>` on every board — a credential rejection shows as `crashed` with "terminal provider error (exit 78)" on several cards in the same minute. Check whether they were already unblocked and re-claimed (newer runs with heartbeats after the fix) before saying anything is still broken. A second block on any card during the outage can trigger auto-decomposition — scan for `created_by='auto-decomposer'` cards in the same pass.
+- **Which model is actually running:** the per-run model lives in the worker profile's `state.db` (`select id, model, title, started_at from sessions where started_at > <recent>`), plus `tasks.model_override` for pins. Report per role (implementation vs review vs chat) with those values; a profile's `config.yaml` default is only what a run uses without a pin. If he only asked to confirm, change nothing.
+
 ## Completion notices for work already reported
 
 **A background-process completion notice is not a new request.** When a job you already harvested

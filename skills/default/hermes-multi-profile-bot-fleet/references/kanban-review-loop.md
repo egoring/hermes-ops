@@ -12,6 +12,7 @@
 - Per-task model pins apply to every run, including review
 - Recurring-defect checklist in the project AGENTS.md
 - Report honestly when the numbers are bad
+- A tightened check "fails" a fixed expected count
 
 ## The reviewer field defaults to nobody
 
@@ -160,3 +161,24 @@ An implementer that hits its own completion criteria on only some seeds should s
 review summary and let the reviewer decide whether the SPEC was wrong. Faithful implementation
 plus bad results is a spec problem, not an implementation failure — the fix is a revised spec
 with corrected numbers, not another blind implementation round.
+
+## A tightened check "fails" a fixed expected count
+
+Cards that tighten a detector (guard, gate, classifier) usually include a non-regression
+criterion such as "old replay ≤ N flagged". The card rule says "expectation differs → block, don't
+edit the expectation", so the worker blocks when the fix catches one more row. Handle it as the
+operator:
+1. Read the newly flagged row in the source session (`state.db` opened `mode=ro`). Follow the
+   message ids in order (write → run → edit → no re-run, or evidence path ≠ executed path). Decide
+   whether it is a real miss that the old version let through.
+2. Give the user the choice in two lines:
+   - A (recommended when the row is real): revise the criterion to the new count.
+   - B: loosen the logic. Name the exact hole it would reopen.
+3. On A, unblock with `hermes kanban --board <b> unblock <id> --reason "…"`. The reason is recorded
+   as a comment. It must state the operator's evidence (message ids) and revise the expected
+   SET of flagged rows (`old == {…}` and `new == old | {k}`), not just the count. It must also
+   say "test assertion only, detector logic unchanged, B not done". A bare count can hide a
+   swapped row.
+4. Expect the same thing again on the follow-up card that tightens the next hole. Pre-write
+   criterion 3 as an exact row set with "a newly flagged row → block with its message ids", so
+   the decision is quick.
