@@ -404,8 +404,18 @@ Rules for any separate app that reads Hermes state:
     mock-based tests that compare `_get` kwargs keep passing; add a test that fails on the old
     5 s. Ship only the api: `docker build --target run -t hub-api:<sha>` + `kubectl set image
     deploy/api api=hub-api:<sha>` + `rollout status`, then curl the page from a fresh pod. Under
-    heavy bot CPU load (load ~13) the same read takes 10–20 s and can still fail; the durable fix
-    is precomputing it in the host reader on a timer.
+    heavy bot CPU load (load ~13) the same read takes 10–20 s and can still fail. Real root cause
+    (fixed 12-16): every `sessions:` event emptied the usage cache and any event bumped `_gen` so a
+    slow fetch was never stored, and `/v1/skills` fetched while holding `_lock` (froze other pages).
+    Fix = `_swr` (stale-while-revalidate: return old value at once, one background refresh, keep old
+    on failure; only a cold miss waits), sessions events mark usage stale (ts 0) instead of popping,
+    and a one-shot `_warm()` thread in lifespan fills both on pod start. Verify inside the pod
+    (`kubectl exec deploy/api -- python -c urllib...` on :8000) — curling the web page only times HTML.
+  - Dockerfile in apps/api is multi-stage and the LAST stage is the summarizer: `docker build`
+    without `--target run` tags the summarizer as hub-api → CrashLoopBackOff whose log is a
+    summarizer JSON line (`{"status": "skipped", ...}`). Rebuild with `--target run` + `rollout restart`.
+  - Old `hub-*` tags pile up (100+ after a month of sha-tagged deploys). Prune by removing hub tags
+    not in `kubectl get deploy/cronjob` images, keeping one previous api tag for rollback.
   - Cost = `actual_cost_usd` if >0 else `estimated_cost_usd`; flag a model "unpriced" only when
     its total cost is 0 with tokens (some rows of a priced model are 0 too). Label it an API-rate
     estimate, not the bill. Show top sessions by cost — one long thread is usually ~⅓ of spend.

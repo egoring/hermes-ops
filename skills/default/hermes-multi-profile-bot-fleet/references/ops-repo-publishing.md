@@ -336,6 +336,12 @@ alternatives → `05` D-row, local `변경이력`. Present that table, then sync
 docs → gate again → commit + push. Check `gh repo view --json visibility` before writing and say
 in the report when the repo is PUBLIC, since every new doc line ships.
 
+Bot SOUL.md edits: back up first; the write raises a desktop approval prompt that can time out
+("silence is not consent" block) — don't retry on your own; retry only when the user asks to re-show
+the prompt. No gateway restart: `agent/prompt_builder.py` `load_soul_md` reads SOUL from disk each time
+a new session/worker builds its prompt (no cache); running sessions keep the old text. Then run
+`scripts/sync_skills.py` so `souls/` follows, and commit through the leak hook.
+
 Rewriting AI-sounding public docs ("AI티나는 글 사람이 쓴 것처럼"): measure tells per file first (`**` pairs, `·`,
 `→`, long parentheticals, emoji), then split files across subagents with fixed style rules (bold only for
 warnings/verdicts, `·` chains and prose arrows → verbs, split long brackets, keep 🧩/🔴🟡 when they are the
