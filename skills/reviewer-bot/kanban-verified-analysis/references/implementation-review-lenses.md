@@ -31,6 +31,12 @@ Check `hermes kanban runs <id>` right before any transition, not only when you s
 
 Before telling the user a card "awaits your decision", re-read the card's latest comments: another reviewer session (a review worker or another thread) may already have posted a directive such as a stop order under a pre-registered rule. Report who issued it and on what rule, rather than contradicting it.
 
+## At the rejection cap: pre-register the next submission's outcome
+After the last allowed rejection, comment on the card before the worker resubmits: the exact numbers that mean approve, and what happens otherwise (e.g. demote the failing slice to "candidate" and approve only the independently verified remainder). Record it in the decision log too. The next review becomes a lookup instead of a negotiation, so you need neither a third rejection nor a whole-card redesign for a narrow defect, and the bar cannot drift after the result is seen.
+
+## Pre-measuring while a dispatched review is pending
+When a hand-off notification arrives and the review run has not finished, run the cheap mechanical checks on the committed artefact yourself (value-in-quote per declared method, rows per source cluster, the specific rows the last rejection named) and post them as a comment addressed to the review run. Leave the verdict and the transition to it. Tell the user only what you measured, labelled as pre-review.
+
 ## "Show me first" and promised personal checks
 - On any "보여줘 / 진행상황" message, query the board (status, last run outcome and time, latest heartbeat note) before answering. Chains keep moving between messages: a card the user asked to see first had been implemented, reviewed and approved ~40 minutes earlier, and a whole night's chain (several cards plus the release card) had finished by the next morning. A `notify` subscription posts to the thread but does not start your turn; subscribe cards the user wants to see first with `--delivery-mode wake`.
 - A dispatched review's approval does not discharge a check you promised the user ("I will eyeball the 79-photo sheet myself"). Open the artefact (contact sheet, before/after captures, the live page at 1280 and 360) yourself before showing it, list what you see that the gates did not catch (smudged padding, coloured backdrops, a category row pushed below the fold, a range that reads as a limit), and present those as the next fix list with the captures attached — the user then decides in one message.

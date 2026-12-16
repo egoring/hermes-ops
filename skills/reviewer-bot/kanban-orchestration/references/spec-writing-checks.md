@@ -40,6 +40,13 @@ epoch N" (see project-competition-lifecycle compute notes on resumed seed replic
 The same holds for every endpoint, route or script path a criterion names: grep the router
 (`@router.get("/healthz"` under a `/v1` prefix) and `curl` it once before writing it into the
 card — a wrong path turns a passing smoke into a block.
+Before writing "restart X" or "do not restart X", check how X actually runs now:
+`lsof -t -iTCP:<port> -sTCP:LISTEN`, then `ps -o pid,ppid,lstart,command` for that pid AND its
+parent, plus `ls` on the start script path. Writing a port's mode from memory ("`next dev`, reloads
+itself" for a `next start` build) meant the approved change never reached that port and the
+worker had to measure on a side port. Copy the exact launch command into the card; `npm exec`
+needs `--` before the tool's own flags (`npm exec -- next start -H 127.0.0.1 -p 3000`), or npm
+consumes `-H`/`-p`.
 
 ## Search and lookup features: gate on what users actually type
 - Before calling a search change done (or briefing a final check), probe the live API with the
@@ -89,14 +96,29 @@ FAILs that are spec/measurement artifacts and need a review round to untangle.
 ## UI-change cards on a project with a live dev/demo stack
 A merged change does not appear on the running `next start` / demo build until that build is rebuilt and restarted. Users read the demo URL, so they report "nothing changed" after a run of approved cards. For cards that change visible pages:
 - End the card with **"반영까지"**: rebuild from main HEAD, then restart only the process serving that port (record its pid before and after, and leave api, Docker and other ports alone). Warm the cache, re-run the demo `up.sh`, and add a completion criterion measured on the public URL with build hash = HEAD.
+- Measure only after warming every page in the check set once (run the repo's own warm script, e.g. `deploy/warm.sh <web> <api>`). The first request after a hand-run rebuild/restart can serve the previous build's cached data (a full-set sweep read 29/658 on the first pass, 658/658 after).
+- Before recommending a new runbook step ("add a warm-up to deploy"), grep the deploy scripts for it (`grep -n warm deploy/*.sh`). A recommendation for a step the deploy script already ran had to be retracted with `정정:`; the gap was only in hand-run restarts outside the script.
 - When several worktree cards merge in parallel, keep them off the shared port. Add one refresh card after the merges instead.
 - To answer "has the page changed?", compare the server start time (`ps -o lstart`) and `BUILD_ID` mtime against the merge times. Probe the live URL for one marker string per card, then split the answer into "live", "merged but not live" and "still in progress".
 
 ## Deploy and migration prep: gate on a run from an empty stack
 Health checks on a freshly started stack plus a validation tool run against the already-loaded dev DB both pass while the real first step is impossible: no command could create the first admin under `FA_ENV=prod` (the only account command was dev-only), so the documented load, which logs in as an admin, could not start. For any card that prepares a deploy, migration or rehearsal:
-- Add a criterion that starts from an **empty** stack (new compose project, empty volumes, prod env) and runs the documented sequence through the first step that needs credentials or seed data (e.g. load up to the stage before file uploads), with per-stage exit codes and row counts = seed.
+- Add a criterion that starts from an **empty** stack (new compose project, empty volumes, prod env) and runs the documented sequence through the first step that needs credentials or seed data, with per-stage exit codes and row counts = seed. Read the loader's stage list before naming a stage range: "up to the stage before file uploads" was 0 stages because stage 0 *was* the file upload, and the corrected range then proved only the API stages.
+- **For every stage, write down how it reaches each backend (admin API vs direct DB/object-store connection) and check that path exists in the target compose** (`grep -A3 ports` on prod + override, docs for tunnels). Stages that shell out to a server CLI from the operator's machine need DB/S3 addresses that a prod compose never publishes, so the rehearsal stops at step one while API-only stages pass. Preferred path: run those stages inside the deployed image — `docker compose <prefix> run --rm --no-deps -T -v <inputs>:/load:ro <api> <venv python> -m app.cli …` (no ports opened, code = deployed image, credentials stay in the compose env, same command for staging and prod). Spec two details with it: pass the compose subprocess an env stripped of the app's `FA_*`-style variables except the image tag, because compose interpolation (`${FA_DATABASE_URL}`) lets the operator's shell override `--env-file` and silently points the load at another DB; and test it by setting sentinel values in the shell. Rejected: publishing postgres/minio ports (opens the prod DB, host code drifts from the image); `exec` into the running api (multi-GB inputs must be copied in).
+- **Give any loader that agents will run for > 10 min a host run lock** (`fcntl.flock` on a file in the output dir, `--apply` only, second run exits non-zero naming the holder) and tell the card to launch it once with `nohup … > log &` and poll the log. Agents hit their terminal timeout and relaunch in the background, and a loader without unique constraints then writes duplicate rows. A file lock covers one host only; say so in the runbook. Hand the lock fd to every server-CLI child (`subprocess.run(..., pass_fds=(fd,))`): otherwise killing the parent frees the lock while the child is still writing, and a second run overlaps it. Make tests that call the loader's `main()` with `--apply` use a tmp `--out-dir`, or the suite grabs (and fails on) the real lock while an operator run holds it.
+- **Before a card reuses a test stack, check which image each service runs now and where its credentials live.** A final check's rollback sequence can leave the stack on an older image that lacks the command the card needs, and credential files kept in the 24-h-pruned scratch dir vanish, locking you out of that DB. Name the image tag in the card and keep rehearsal credentials in a git-ignored 0600 path outside scratch.
 - Grep the CLI/docs for how every credential the runbook consumes (`*_ADMIN_*`, API keys) is first created in that env; a missing bootstrap is a 🔴 before rehearsal, not a rehearsal finding.
 - Bootstrap pattern that passed design: a one-shot command that works in every env only while zero admin rows exist (disabled included), writes credentials only to a new 0600 file (refuse if it exists) or to stdout for a host-side redirect via `docker compose exec -T` (not container logs), writes one audit row, and offers a human mode (forced password change + TOTP enrolment at first login) and an automation mode (TOTP pre-enrolled). Rejected: allowing the dev-account command in staging (dev accounts leak into prod), env-var auto-creation at boot (password lives in config).
+
+## Display rules (labels, grouping, layout CSS): simulate on the full data before the card
+A rendering rule written from one or two examples is the most common source of spec-caused review rounds: each naming/grouping rule passed its example and failed on another brand, and a "참고" CSS snippet broke table scroll and touch size. Worked example and the shape that finally passed: website-content-inventory `references/public-ui-copy-and-usability.md` ("자료" cell section).
+- Before issuing, run the rule in Python over a full API snapshot and print the outcome distribution (suffixed names, opaque tokens, generic names, duplicates per cell, cells per brand the rule leaves unchanged), and look at the densest cell.
+- Gate on the user-visible goal over all cells (e.g. opaque file codes in visible names = 0), not one regex that another brand's codes slip past.
+- CSS given as reference is still spec: gate its layout side effects in the same card (A/B vs old CSS on the same data).
+- When the user's goal is intuitive/clear, an unreadable but rule-compliant result is a spec defect: approve the faithful execution and open the corrected-rule card in the same turn.
+
+## Quote sources whole in cards
+Quote a source sentence (footnote, notice, table cell) in full, never up to the part you need. A footnote quoted up to 「…相当」 dropped 「になります。」, so the mechanical check passed against the truncated string and failed against the original; the next card had to add a glossary line and re-check the row.
 
 ## When the defect is in the spec
 Say so in the request-changes reason ("defect in the spec reviewer wrote; coder

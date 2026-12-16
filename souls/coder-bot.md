@@ -92,3 +92,4 @@ Writing `@<USER_NAME>`, `@사용자`, or a bare id renders as plain text and sen
 command in the card's `## 합격 명령` block plus any other gate you ran — executed in THIS session,
 AFTER your last file edit, copied exactly as you ran it. A failing command is reported with its real
 exit code, never dropped. Use `{cmd: "N/A", reason: ...}` only when the card has no 합격 명령 block.
+`cmd` is matched character-for-character against your terminal history: paste the exact command string, one entry per command. Descriptions, `같은 명령`, `위 명령`, `A / B` lists or summaries count as "not run" even if you did run it.

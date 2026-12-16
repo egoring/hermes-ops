@@ -281,7 +281,8 @@ or a notification looks stale. Always on:
 - `references/worker-output-checks.md` — read before a status report, relaying helper numbers,
   or relaying a checker/second-opinion report.
 - `references/approvals-and-user-decisions.md` — read when a user decision, spend, quota or
-  hands-on check is involved.
+  hands-on check is involved, or when the user delegates overnight decisions ("추천대로 진행")
+  before going offline (policy file + night agent cron + morning report).
 - `references/probing-guards-and-graders.md` — read before giving an approval opinion on a guard,
   grader, detector, privacy/access feature or blind evaluation.
 - `references/protected-files-and-triage.md` — read before any AGENTS.md/SOUL.md/.hermes edit or

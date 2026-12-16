@@ -35,6 +35,8 @@ decisions list, plus the `MEDIA:` line.
 
 **"What do I need to decide?" / "진행상황" after a chain of `notify`-subscribed cards:** several cards may have been approved by review runs while the chat stayed silent, each review ending with its own "결정 필요" / 🟡 list. Pull the last summary of every card closed since your last report in one query (`sqlite3 -readonly "file:<board db>?mode=ro" "select summary from task_runs where task_id='<id>' order by id desc limit 1"` per card) and read the key numbers from the artifacts the summaries cite (e.g. the extraction REPORT). Then reply: per-card one-line verdict with the gate numbers, then ONE numbered decision list merged across cards (each item: what, the measured number, an advisory pick), grouping small 🟡 follow-ups into one "후속 묶음" item, and offer "추천대로" as the one-word way to accept all picks. On "추천대로", record each pick where it lives (decisions file / spec docs) before creating follow-up cards, and say which items you deferred for numbers.
 
+**Read a card's body and comments before listing its to-do items in a reply** (`select body from tasks where id=…`, plus `task_comments`). A follow-up card a review run created often gains items by comment after creation; describing an item from inference, even tagged [추정], produced a wrong line that needed a `정정:` next turn, while the read is one query.
+
 **A card can close without you noticing.** Small cards (a figure script, a doc edit) finish within
 minutes. When the user cancels or changes their mind right after you dispatch, `kanban show` before
 replying: if the card is already done, say so, list the artifacts it left (and that nothing was

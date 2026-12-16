@@ -22,7 +22,10 @@ in this file is verified against process state, logs, or the kanban DB instead.
 - Back up before editing SOUL.md / AGENTS.md / `config.yaml` / skills, and name the backup path in the report.
   `.env` copies (Discord tokens, keys) go to backups ENCRYPTED only: `age -r "$(cat ~/.config/age/hermes-backup.pub)"
   -o <dst>.age <src>` + `chmod 600`, verify `age -d -i ~/.config/age/hermes-backup.key <dst>.age | cmp - <src>`;
-  never leave a plaintext `env_*`/`.env.bak*` in `~/.hermes/backups`.
+  never leave a plaintext `env_*`/`.env.bak*` in `~/.hermes/backups`. Bots and `hermes update` keep writing
+  new plaintext copies (inside backups, and `.bak-*` siblings next to each profile's env file), so re-run a
+  `find` for env-named files without `.age` across the Hermes home right before claiming "plaintext 0",
+  encrypt any new hit, and only then delete originals (literal paths, after the cmp check).
 - hermes-ops has a pre-commit hook (`.git/hooks/pre-commit` → `scripts/leak_scan.sh`: gitleaks staged +
   the three `*_local.txt` literal lists + card-id/long-ID/key-shape regex). A blocked commit means fix
   the diff, never `--no-verify`. Claude login expiry is watched by cron `claude_login_watch.py`
@@ -48,7 +51,9 @@ in this file is verified against process state, logs, or the kanban DB instead.
   `references/fleet-design-doc.md` → Activation day.
 - Public ops-repo commit messages read as human-written: short Korean subject of what changed, no
   D-numbers/parenthesised lists/`·` chains, ≤2 plain body lines. Rewriting pushed ones:
-  `references/ops-repo-publishing.md`.
+  `references/ops-repo-publishing.md`. The same applies to published doc prose: when the user asks
+  to make GitHub text "사람이 쓴 것처럼", rewrite style only and gate every file on
+  `scripts/doc_invariants.py` (facts identical to HEAD) — recipe in the same reference.
 
 ### Layout
 
@@ -185,6 +190,10 @@ the check you'll run afterwards (prompt refresh on the next turn, cron on its ne
 reads as done, and the user then has to ask twice whether it really applied. A delivery system's "delivered" status is not evidence the user saw
 the message — say where it landed and ask them to confirm (see `references/scheduled-alerts.md` →
 Delivering an alert to the user's desktop).
+Don't chain a user deliverable (push, cleanup batch) to a bot's long observation window (24 h disk
+growth, multi-day warn): when the user finds the wait "너무 긴데?", offer "deliver now, let the
+measurement keep running and add a line only if it fails" as the recommended option — the functional
+checks are usually already approved and only the trend is pending.
 Check a recommendation's feasibility in config/SOUL/source BEFORE presenting it; if a recommended
 option turns out blocked after the user accepted it, say so in one line and switch to the next
 working route.
@@ -246,6 +255,7 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Where alerts should go ("알림은 여기로", separate chat vs alert channel), adding/moving a cron alert | `references/scheduled-alerts.md` |
 | Guard plugin warn → enforce judgment ("warn 판정") | `agent-change-impact-evaluation` skill → guard procedure; gate pitfalls and the false-positive fix round (label first, row-set replay, warn re-install) in `references/fleet-design-doc.md` |
 | "웹페이지에 수정할 부분", "깃허브 최신화 돼 있어?", "수정한거 전체적으로 다시 확인" after ops changes (GitHub + Notion + hub pages + installed plugins) | `references/ops-repo-publishing.md` → Updating the docs after an ops change |
+| "수치 맞는지 다시 확인", "설계서 다시 정리됐는지 총점검" after a docs push (count basis, stale status headers, decided-but-unbuilt items, fresh plaintext `.env`) | `references/operator-workflow.md` → Re-verifying published numbers and design docs |
 | A guard/gate fix card blocked because a fixed expected count moved | `references/kanban-review-loop.md` → A tightened check "fails" a fixed expected count |
 | Discord bots reply "couldn't connect to the AI model service … /login", or every bot fails at once | `references/discord-bot-plumbing.md` → "The bot isn't answering" step 3 (shared OAuth login) |
 | Hub (127.0.0.1:3300) pages blank / 500 / time out | `references/dashboard-service.md` → probe each hop (agent → api pod → port-forward), host load first |
@@ -332,6 +342,9 @@ Every file below is one level deep; open only the one the task needs.
 - `scripts/check_eval_key.py` — verify a dedicated eval API key (never printed): prefix class,
   differs from the fleet key, model ids, one tiny call (see `references/fleet-design-doc.md` →
   Running eval LLM calls on a separate API key).
+- `scripts/doc_invariants.py` — fact-preservation gate for prose rewrites of published docs (code
+  spans, numbers, links, heading/table-row counts vs git HEAD); see `references/ops-repo-publishing.md`
+  → Rewriting public docs so they read human-written.
 
 ### Moved from SKILL.md (read when the task matches)
 

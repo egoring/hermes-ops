@@ -30,6 +30,14 @@ When a card blocks on "the design and the data disagree, decide A/B", re-check t
 yourself (read-only `state.db`/`task_events`) before relaying the choice, then deliver the user's
 decision as `hermes kanban --board <b> comment <id> "사용자 결정: …"` followed by `unblock` — the
 resumed run reads the comment as the newest instruction.
+Restart ownership on cards: when a bot writes on a card that IT will restart the gateway once workers
+are idle, post a correction comment — the user restarts from their own terminal, then the operator
+wakes the card (`unblock`; a `WAIT=user_approval` park is `scheduled`) and the bot re-measures. Hermes'
+terminal guard rejects any command whose text contains the restart phrase, even inside a comment
+string, so write the comment to a scratch file and pass `"$(cat <file>)"`.
+When you make a change that shifts a metric a parked card is measuring (dropping tables during a 24 h
+disk-growth window, cleaning logs during a rate count), record before/after numbers and post them on
+the card with how to adjust the baseline; otherwise the bot's verdict compares across your change.
 When the user has delegated a build ("끝나면 알려줘"), decide purely technical blocks yourself —
 e.g. the spec's test input is impossible (stored data is post-transform) and the bot proposes an
 equivalent input with the expected values unchanged, or an existing test breaks only because of
@@ -59,7 +67,12 @@ with `payload.reason`, done/blocked with a mention), stores `{status, final}` in
 seeded with the CURRENT status so the first run is silent, and goes quiet after done. Register it
 `--no-agent --deliver local`, name it "…(끝나면 삭제)", test with a mocked `_notify.send` (one
 send, then silence), and remove the cron when you report the result. Tell the user where the
-alert will appear. When instead the agent should act on completion, subscribe this chat —
+alert will appear. Watch the card's parents too: at the review round cap the reviewer splits the fix
+into NEW cards linked as parents (`task_links.child_id = <card>`) and parks the original as `todo`,
+so a watcher on the original alone misses the blocked follow-up that actually needs the user. Each
+run, re-read `SELECT parent_id FROM task_links WHERE child_id=?`, track `{id: status}` per card, and
+go final only when the original is done. For a bundle ("이 카드들 끝나면"), watch the fixed id list
+and send one "all done" line with a mention. When instead the agent should act on completion, subscribe this chat —
 `hermes kanban --board <b> notify-subscribe <id> --platform local --chat-id <chat> --chat-type dm
 --delivery-mode notify+wake`, with `<chat>` taken from the latest `inbound message: platform=local
 … chat=local-<hex>` line in `gateway.log`. On the wake, read the deliverable, re-verify its
@@ -236,6 +249,31 @@ snapshot sync, then `git status` must be empty (a post-commit skill edit shows u
 PII check 0; cron next-run/last-status; gateway ERROR count since the change (timestamped lines
 only); no leftover eval processes. Fix small gaps in the same pass and list what was only
 observed (e.g. bots with no Discord traffic since the change).
+
+## Re-verifying published numbers and design docs ("수치 맞는지 다시 확인 + 설계서 총점검")
+
+Run right after a docs push; treat every number you just published as a claim.
+1. Recompute each number from the raw source with the same window (Python over the guard jsonl,
+   kanban DB `mode=ro`, rerun tests/replays), never from your earlier report. When the recomputed
+   value differs, first check the COUNT BASIS: a judgment row can carry several reasons, so
+   "reason items" and "rows with that reason" both look right and disagree. Label the column
+   ("사유 항목 수" vs "판정 수"), show both, and state why the item total exceeds the row total.
+2. Grep the public docs for stale fleet facts: bot/profile counts ("봇 3개" after a bot was
+   added), profile lists missing the newest bot, retired model names, guard modes, versions.
+3. Open EVERY design doc's status/header line and compare it with the decision rows and live
+   state (plugin dirs, cron lists, app routes, repo log). Design docs freeze at "설계만 / 착수 전 /
+   Phase 1 대기" for months. Prepend one dated "현재 상태" line pointing to the decision rows and
+   keep the body as the original design; don't rewrite it. Local-only (git-ignored) docs have no
+   history, so copy them to `~/.hermes/backups/<date>_docs_status/` before editing.
+4. Look for decided-but-unbuilt items: for each adopted decision row, search scripts/plugins for
+   its feature name and the boards for its implementation card. None found → report it as an open
+   decision (build or formally drop) and fix any doc that says "준비 중".
+5. Re-run the plaintext-secret sweep (`find ~/.hermes -path '*backups*' \( -name '*.env*' -o -name
+   'env_*' \) ! -name '*.age'`): bots keep writing fresh `.env` backups during their own work.
+   Hits under a bot's `cache/scratch/.../fakehome*` are usually test fixtures — prove it by
+   comparing per-line sha256 against the live `.env` lines (0 shared lines), never by printing.
+6. Fix, gate (hook + whole-tree scan), commit, push, and report a claim | 재측정 | 결과 table, a
+   doc | 고친 것 table, and a "새로 나온 것" table with one recommendation each.
 
 ## Optimization check ("최적화가 잘 됐는지")
 

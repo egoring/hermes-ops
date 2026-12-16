@@ -34,6 +34,24 @@ Do not pre-create the push card as a child of the fable card. It would release o
 - Facts you discover while the check runs go to the fable card as "verify independently" comments, not as verdicts.
 - A pre-approval such as "결과 오면 추천대로 진행" covers the report's fixes only: record it on the fable card, and still ask for rule breaches, irreversible steps, gateway restarts and approval-prompt edits.
 
+**"Decide overnight as you recommend" ("새벽동안 결정할 사항이 생기면 추천대로 진행해줘"): turn it into a written policy plus two crons before you end the turn.** You cannot stay awake, and a fresh cron session knows nothing of the chat, so the delegation is only as good as the file it reads.
+1. Scope it in the reply. List what can actually need a decision before morning: a worker block caused by a spec/measurement-design error, or a pre-registered verdict that triggers a planned follow-up card. Exclude submits, GPU/quota spends, threshold changes and rule breaches, and say so. A delegation of "decisions" is not the submit word, and slot mistakes cannot be undone.
+2. Write `cache/<project>/night_policy_<date>.md`. It holds:
+   - the user's words and the expiry time;
+   - the in-scope cards with their pre-registered bands;
+   - one action per situation:
+     - spec-design error → a correction comment with numbers derived independently of the observed value, then `unblock`;
+     - fixed verdict reached → accept it as is;
+     - resource or rule question → leave it for the morning;
+     - "proceed" verdict → create the follow-up design + coder cards from a template whose thresholds you fix now;
+   - the bans: worker-held cards get comments only; no second block (comment instead, to avoid triage); no @-tags during quiet hours;
+   - a shared `night_<date>.md` log with one line per action, so later runs do not repeat a decision;
+   - a ≤5-line final output.
+3. Create a recurring agent cron (`every 2h`, `repeat` sized to reach the expiry, `deliver=local`, `workdir=<project>`) whose prompt says to read and follow the policy file. Judgement is needed here, so an agent job is right. The no-agent script rule is for unattended submits.
+4. Create a one-shot cron at the end of quiet hours, delivered to the thread. It reads the night log, the board and today's UTC submit count, tags the user, and lists the pending decisions (submits first) with recommendations.
+   - Write the submit recommendation as a rule over card state ("recommend the newest reviewed zip of each final-slot side; name any older zip it supersedes"), not as a fixed file name. A name fixed at night goes stale when a card is approved between the report and the user's reply, and the report then recommends a zip that can never be a final pick. When the user answers the report, re-derive the pick before submitting.
+5. Comment the delegation verbatim on every in-scope card, so workers and dispatched reviews see it. Then confirm both jobs show `active` in `hermes cron list` before replying.
+
 **An approval posted as a comment can miss the run it was meant for.** A card in `review_requested`/review can be completed by the dispatched review run minutes after your "사용자 승인: …" comment, and nothing then executes the approved work (the review only judges the submitted checklist). After posting, re-check `runs <id>` at the next turn; if the card reached `done` without acting on it, say so to the user and carry the approved step into the next card's body (quote the approval and its scope) instead of reopening the done card.
 
 **Re-check `runs <id>` before telling the user a card is "in progress".** A CPU card can finish and be reviewed within 15–20 minutes. A status claim made from a check several turns old misleads every decision he makes next.
