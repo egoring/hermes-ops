@@ -321,6 +321,9 @@ report one row per surface (대상 | 결과) plus a separate "새로 나온 것"
   modes counted.
 - Gateway: PID, plus ERROR count since the restart minute. Also the status of every card
   touched today, and the newest metric output.
+- Design-doc status lines, stale fleet counts, count basis of guard tables, decided-but-unbuilt
+  items, plaintext `.env` sweep: see `operator-workflow.md` → Re-verifying published numbers and
+  design docs.
 - Cards and metrics move between turns. Re-read them in this pass instead of repeating the last
   report; a card may have blocked or finished meanwhile.
 
@@ -333,12 +336,42 @@ alternatives → `05` D-row, local `변경이력`. Present that table, then sync
 docs → gate again → commit + push. Check `gh repo view --json visibility` before writing and say
 in the report when the repo is PUBLIC, since every new doc line ships.
 
+Rewriting AI-sounding public docs ("AI티나는 글 사람이 쓴 것처럼"): measure tells per file first (`**` pairs, `·`,
+`→`, long parentheticals, emoji), then split files across subagents with fixed style rules (bold only for
+warnings/verdicts, `·` chains and prose arrows → verbs, split long brackets, keep 🧩/🔴🟡 when they are the
+subject) and one hard gate: a fact-invariant checker against `git HEAD` (code spans, fenced blocks, number
+multiset, links, heading count, table-row count must match; restore the file if it can't pass). Re-run the
+checker yourself, word-diff a few rows, then commit through the leak hook — rewritten lines re-add
+pre-existing card ids as "new" lines, so the hook may block; replace the id with a generic noun.
+
 Commit messages for this public repo must read as human-written (user asked to rewrite the
 AI-sounding ones): a short Korean subject (~40 chars, what changed, no D-numbers, no
 parenthesised lists or `·` chains), plus at most 1–2 plain body lines with one real number if
 useful. To fix already-pushed messages: bundle backup, `git filter-branch --msg-filter` keyed
 on `$GIT_COMMIT` (keeps tree and author dates — check `HEAD^{tree}` unchanged), ask, then
 `git push --force-with-lease=main:<old-sha>` and drop `refs/original`.
+
+### Rewriting public docs so they read human-written ("AI 티나는 글 사람이 쓴 것처럼")
+
+The user wants published prose to read like a Korean engineer wrote it, with facts untouched.
+1. Commit any pending content edits first, so git HEAD is the fact baseline for the gate.
+2. Measure the tells per tracked prose file (skip `skills/`, `souls/`, `scripts/` — snapshots are
+   regenerated from live by the sync script, so rewriting them is undone next sync): `**` pairs,
+   `·` count, `→` count, parentheticals ≥40 chars, emoji.
+3. Style rules (keep the doc's 한다체): bold only for a real warning or the one key fact; `·`
+   chains of 3+ become commas/와·과 or a short list (a single A·B pair is fine); `→` as sentence
+   glue becomes a verb (arrows showing a measured value change in a table may stay); long
+   parenthetical fact piles become their own short sentence; emoji in prose go, except when the
+   emoji is the thing described (🧩 label, 🔴/🟡/🟢 severities); cut filler. Never touch code blocks,
+   inline code, heading count, table rows, section numbers or `§`/D/R labels.
+4. Parallelize: one subagent per large doc (small docs grouped), each told the rules, to edit in
+   place without committing, and to loop `python3 <skill>/scripts/doc_invariants.py <repo> <files>`
+   until every file prints OK (it compares code spans, numbers, links, headings and table rows
+   against HEAD), else `git checkout -- <file>` and report why.
+5. Re-run the invariants script yourself on all files, skim `git diff --stat` plus a few hunks per
+   file for meaning changes the counts can't see, then the usual gate (hook + whole-tree scan),
+   one commit with a plain Korean subject, push.
+6. Already-pushed commit messages: see the paragraph above (rewrite only on request; force push).
 
 Run the pre-push pattern scan (card ids `t_[0-9a-f]{8}`, `/Users/`, 17–20-digit IDs, key shapes,
 every project/board name incl. ones never published before) on the **staged** diff

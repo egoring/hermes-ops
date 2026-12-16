@@ -397,6 +397,15 @@ Rules for any separate app that reads Hermes state:
   - Rows are CUMULATIVE per session×model; a Discord thread lives for weeks, so bucketing by
     `last_seen` dumps weeks of spend onto today. Spread each row across days by that session's
     assistant-message count per day (`messages.timestamp`), and sum only the in-window share.
+  - This read scans every profile's `state.db`: cold it took ~6.5 s (warm 0.5 s), and the api's
+    cache is dropped on every `sessions:` change, so the first view after any chat often missed the
+    5 s default and the page 500'd. Give the endpoint its own timeout through the cache helper
+    (`_cached(..., _timeout=20.0)`), passing `_timeout` to `_get` ONLY when set so the existing
+    mock-based tests that compare `_get` kwargs keep passing; add a test that fails on the old
+    5 s. Ship only the api: `docker build --target run -t hub-api:<sha>` + `kubectl set image
+    deploy/api api=hub-api:<sha>` + `rollout status`, then curl the page from a fresh pod. Under
+    heavy bot CPU load (load ~13) the same read takes 10–20 s and can still fail; the durable fix
+    is precomputing it in the host reader on a timer.
   - Cost = `actual_cost_usd` if >0 else `estimated_cost_usd`; flag a model "unpriced" only when
     its total cost is 0 with tokens (some rows of a priced model are 0 too). Label it an API-rate
     estimate, not the bill. Show top sessions by cost — one long thread is usually ~⅓ of spend.

@@ -37,7 +37,19 @@ Real failures this caught:
 
 Report results in your own voice with your own numbers. Never relay worker text verbatim.
 
-Reviewing an implementation card (aggregator/kernel): also run the lenses in `references/implementation-review-lenses.md` (wrong-default path of a generalised parameter, old-vs-new output via a $TMPDIR worktree, kernel time-guard arithmetic, committed outputs that must re-run, verifying an A/B verdict via the discordant tasks, comment-only when a review worker is running).
+When you list what a card will do (its to-do items, its scope), read the card body and its added comments first. Filling an item from memory or inference ("item 4 is probably the follow-up of 1–3") produces a wrong list that later needs a `정정:`; if you have not read it, say "not yet checked" instead of guessing.
+
+Reviewing an implementation card (aggregator/kernel): also run the lenses in `references/implementation-review-lenses.md` (wrong-default path of a generalised parameter, old-vs-new output via a $TMPDIR worktree, kernel time-guard arithmetic, committed outputs that must re-run, verifying an A/B verdict via the discordant tasks, comment-only when a review worker is running, pre-registering the outcome at the rejection cap, pre-measuring while a review is pending).
+
+A remote job's status label is not a cause. the remote platform shows ERROR for any non-zero exit, including
+a guard you designed (skip-rate abort, time-guard exit). Before you report "crashed" or pick a
+fix, download the output (`<platform-cli> jobs output <slug> -p <scratch>`) and read the last log
+lines and the result json's `stage` field.
+
+A survey or scrape report must give per-item success counts, not "read all N". Open the saved
+per-item json and count error entries (e.g. browser `{"err": ...}`) before trusting a "covered
+every item ≥ X" claim: a page set reported as fully read had 169 of 278 failed loads, and the
+re-read found a missing target.
 
 When a reported hash differs from yours, check the algorithm before calling it a change: a
 worker's `shasum` (SHA-1 default) vs your `shasum -a 256` gives different prefixes for the
@@ -234,6 +246,8 @@ relabels, drift detection by position, one-shot gold evaluation) is covered in
 `references/llm-labelling-workers.md`.
 
 - references/web-perf-probes.md — read when a design needs Lighthouse/font-weight numbers for unbuilt variants or the dev stack is down.
+- references/web-research-cards.md — read before writing or reviewing a card where a worker finds facts on the web that will be written into a product, and the apply card that writes the confirmed rows (partition table, full-set visibility sweep, challenging "target unknown"/"already same" buckets), plus the follow-up glossary and no-page document display cards.
+- references/migration-rehearsal-cards.md — read before writing or reviewing an empty-stack full-load rehearsal card or its fix-and-re-rehearse follow-up, and before cleaning up test stacks and rehearsal worktrees afterwards (approval-gated deletes need a present user).
 
 A note you already hold that flags a signal as suspect (e.g. "this status can be a false
 positive") is a mandatory check before building a diagnosis on that signal — skipping it is
@@ -242,7 +256,7 @@ how a headline cause ends up refuted by the consultant instead of by you.
 This matters for reporting too: name your own overturned calls as explicitly as the worker's.
 A verification log that only ever catches the worker is not measuring itself.
 
-- references/probe-and-gate-design.md — read before a card that compares solutions (align exact symmetries first), sets a target against a public value under a stricter margin, runs a count test (write Y_crit and power), closes a path on a lower bound (candidate-set scope, lazy real-pricing loop), or cites scratch files/tools.
+- references/probe-and-gate-design.md — open it and check every gate line of the card against it before `create` (knowing a rule is not applying it: a card that gated a sweep's identity check on the swept quantity blocked its worker although the rule was already here). Covers cards that compare solutions (align exact symmetries first), sets a target against a public value under a stricter margin, runs a count test (write Y_crit and power), closes a path on a lower bound (candidate-set scope, lazy real-pricing loop), gates arms on a pipeline-dependent quantity (use same-builder official cost, not a per-unit constant), resumes a blocked card under a changed purpose, gates a stochastic sweep on an identity check (never on the swept quantity), sets a tolerance for reproducing a published component (gate on argmax/Δp at the precision used, not raw features), or cites scratch files/tools.
 
 ## Writing cards
 
@@ -281,7 +295,8 @@ extra model stage that lacks evidence it catches something the cheaper tier miss
    (~20–40 min). Free exploration only for whole-structure questions — it finds side issues
    a narrow card cannot, at roughly double the cost.
 3. **Irreversible step (final submit, replacing a shipped build):** full independent final
-   check from raw data (the 최종점검 route); don't economise here.
+   check from raw data (the 최종점검 route); don't economise here. Card recipe:
+   `references/final-check-cards.md`.
 
 Card rules for tiers 2–3:
 - **Independent first, then compare, in ONE card.** Give the question and raw-data locations,
@@ -347,8 +362,10 @@ Card rules for tiers 2–3:
   For remote jobs (remote jobs) key on each job's terminal status instead
   (`kernels status` → not RUNNING/QUEUED for every kernel), with the same flag-then-act
   order; a worker that blocked "waiting on the remote platform only" otherwise sits until someone looks.
+- **A card that went `scheduled` without a `SCHEDULED_UNTIL=` marker is invisible to the auto-waker.** When a worker comments that it did this and asks for a manual unblock at time T, act on it in the same turn: set a one-shot reminder or cron for T, or unblock it yourself at T. Missing that request let a remote kernel finish (in ERROR) and sit unread for a day. Before you recommend the next piece of work, sweep the board's `scheduled` cards for ones whose last run is older than their wake time, and check the remote job status for each.
 - Subscribe the final/decision card with `--delivery-mode wake` so the orchestrator verifies and
   summarizes; intermediate coder/helper cards get `notify` (user cost rule 10/27).
+- A `notify`-only card's review verdict reaches the thread without waking you, so a rejection or approval can go unrelayed. Whenever you query the board for any reason, list every run that ended since your last report (`task_runs` with `ended_at` after it) and relay each approval or rejection in that reply, with a leading admission if one was missed.
 - A completed card's notification summary is **truncated**, and so is `hermes kanban runs <id>`
   (~120 chars per line). Read full run summaries and review verdicts with
   `hermes kanban show <id> --json` (`runs[].summary`, `comments[].body`; a model pin shows as

@@ -107,6 +107,14 @@ back through. Steps:
    Then send one test message per sending bot (`_notify.send` for the script path, a direct
    `POST …/messages` with `allowed_mentions.parse=[]` for each cron bot, `hub_agent.notify --test`
    for the hub) and ask the user to confirm the count that arrived.
+A job whose `Last run` says `not delivered … 404 Unknown Channel (10003)` targets a channel or
+thread that no longer exists (old threads die quietly; the status is `delivery_failed`, not a
+script failure, so "failed" grep sweeps can miss it). Walk every profile's `cron/jobs.json` for
+`last_status != ok`. Re-point it to a target the SAME profile already delivers to successfully
+(another of its jobs with `last_status: ok` proves that bot token can post there; the shared alert
+channel is the usual pick), back up `jobs.json`, `hermes -p <bot> cron edit <id> --deliver
+discord:<id>:<id>`, then `hermes -p <bot> cron run <id>` and confirm `Last run … ok` in `cron list`.
+
 6. Keep the channel out of every profile's `allowed_channels` (send-only, so the bots don't react
    to replies there). No gateway restart is needed: scripts and the hub re-read their config on
    every run, and cron delivery reads `jobs.json` at fire time. Record the new ID in memory and

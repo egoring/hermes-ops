@@ -68,4 +68,5 @@ severity and any rubric disagreements; `tasks.result` holds the one-line advisor
 worker's `~/.hermes/profiles/<worker>/state.db` (`messages`, last assistant row whose
 `tool_calls` holds `kanban_complete`) is the fallback when the run row is empty.
 Relay from that, and say which of your earlier claims it overturned.
+A review run's `metadata` also carries `review_outcome`, `round`, `reviewer_checks` (what the reviewer re-measured itself), `unverified` (what it took on trust) and `follow_ups`. Use `reviewer_checks` to answer "did you check it?" with specifics, and `unverified` as the starting list for a later final check. The `tasks` table has no `updated_at`; time a card from `task_runs.started_at/ended_at` (epoch; `date -r <t>`).
 A fable opinion card's raw numbers also sit in its own scratch (`~/.hermes/profiles/fable-bot/cache/scratch/<topic>/probe*.log`). Read those logs before you relay, because the summary drops the per-arm tables (bands, ratio-shift grids) you need to judge its advice.
