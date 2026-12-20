@@ -3,7 +3,7 @@
 Use this when the user says "hold it until I tell you" (e.g. "GPU 사용중이라 나중에 알려줄게") about a card that a worker already parked with `SCHEDULED_UNTIL=...`.
 
 - `~/.hermes/scripts/kanban_wake.py` (runs every 15 min) reads only the reason of the **last `scheduled` event**. If that reason has `SCHEDULED_UNTIL=<time>` and the time has passed, it unblocks the card and a worker picks it up again.
-- A scheduled card **cannot be scheduled again**. `hermes kanban schedule <id> ...` on it prints `cannot schedule <id>`.
+- A scheduled card **cannot be scheduled or blocked again**. `hermes kanban schedule <id> ...` prints `cannot schedule <id>` and `block` prints `cannot block <id>`; do not try block as a detour.
 - To re-park it, run both commands in one shell line so the dispatcher has no time to claim the card between them:
   `hermes kanban --board <b> unblock <id> >/dev/null && hermes kanban --board <b> schedule <id> "사용자 보류 ...: 재개는 reviewer가 unblock (SCHEDULED_UNTIL 없음)"`
 - The new reason must **not** contain `SCHEDULED_UNTIL=`. Without it the wake script skips the card.

@@ -203,7 +203,10 @@ Verify with `notify-list` (new id on every open card) and `cron list` (Deliver l
 ## Recovery rules (moved from SKILL.md)
 
 - **"The host rebooted or powered off, is anything affected?"**
-  - Run `uptime` to get the boot time.
+  - Run `uptime` to get the boot time. A long uptime means the Mac slept, not powered off (often low-battery sleep): `pmset -g log | grep -E "Sleep  |Wake  "` gives the real gap and cause (`Charge:1%`). Processes survived, but every wall-clock job, including the 15-min `kanban_wake` cron, did nothing during the gap.
+  - On wake the dispatcher re-spawns runs that died in the gap by itself (gateway.log `kanban dispatcher [<board>]: spawned=1 … crashed=1` at the wake minute). Confirm with `runs <id>` and change nothing.
+  - For each `scheduled` card waiting on a remote job, make one status call. If the job finished during the gap, `unblock --reason "<job> COMPLETE; continue: collect, judge, request-review --reviewer reviewer-bot"` now instead of waiting for SCHEDULED_UNTIL.
+  - If cards are scheduled to wake while the user may be away, tell him to keep the host on power: the wake cron runs only while the Mac is awake, so a sleeping host silently delays every wake.
   - Check every board for cards in `running` or claimed with a `worker_pid`. A card whose last event (`scheduled`, `review_requested`, `done`) predates the boot lost nothing.
   - Re-read each `scheduled` card's reason and confirm the wake cron's `last_run_at` after boot is `ok`.
   - Run `hermes cron list` and confirm each job has a next run.

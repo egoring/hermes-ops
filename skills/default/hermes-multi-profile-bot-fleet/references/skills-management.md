@@ -8,6 +8,8 @@ Moved verbatim from SKILL.md. Read when installing/sharing skills, measuring or 
 - Sharing skills across profiles
 - Making skill usage visible in answers
 - Bot skills at the size limit
+- "자주 쓰는 스킬" / "누가 만든 스킬인지"
+- Skill performance review (cost ranking, fixes, applying to open threads with `/compress`)
 - "Do the bots use plugins?"
 
 ## Installing a third-party skill into both runtimes
@@ -173,7 +175,8 @@ marker stays. Removing any injection hook: delete the `hooks:` block
 from every profile `config.yaml` (backup first), `hermes -p <p> hooks revoke "<command>"`, wait
 ~30 s, confirm the hook log stops. Threads whose history already holds injected blocks or the
 model's reactions to them keep imitating them — find them with a `state.db` query on a
-distinctive phrase of the block and recommend `/new` for those threads only.
+distinctive phrase of the block and recommend `/compress` in those threads only (`/new` if the
+user prefers a clean start).
 
 ## Bot skills at the size limit
 
@@ -228,6 +231,79 @@ Split (bot-owned skills need the user's OK):
    SKILL.md body — append to the matching `references/<topic>.md` via `skill_manage` with
    `file_path` (new topic file if none fits) and add one router line only if it is not listed;
    on the 100k error, move content to references instead of trimming to fit.
+
+## "자주 쓰는 스킬" / "누가 만든 스킬인지"
+
+1. Usage: read the hub's skills inventory from inside the api pod (port-forwarded web pages only
+   return HTML): `kubectl --context docker-desktop -n hermes-hub exec deploy/api -- python -c
+   "...urlopen('http://127.0.0.1:8000/v1/skills')..."` and sort by `usage_30d`; `used_by` gives the
+   per-bot split, `ko.summary` a ready Korean one-liner. Split the answer into ops skills
+   (kanban/fleet/disk/eval names) and general work skills — general ones (code-review, analyze)
+   dominate raw counts and hide the ops ranking.
+2. Provenance: the first `action=create` row per skill in every `skills/.curator_ledger.jsonl`
+   (default + each profile). `actor=curator` = Hermes' background review saved it from that
+   profile's conversation; `actor=agent` = created explicitly mid-conversation
+   (`tools/skill_ledger.py::derive_actor`). No create row: `source=bundled` in the hub = shipped
+   with Hermes; `claude-plugins/` copies (files dated 1980-01-01 from the package) = imported Claude
+   plugin skills; Hermes-format frontmatter with no row = likely shipped, mark `[추정]`. Frontmatter
+   `author:` is optional and rarely set — don't rely on it.
+3. Report one table per group: skill | 30-day uses | main bots | creator | date | how, then flag
+   overlapping skills (same job, different names) as a consolidation offer that needs the user's OK.
+   Desktop-chat (default) counts can look low; say so as `[추정]` rather than explaining it away.
+
+## Skill performance review ("스킬 성능 개선 방향")
+
+Measure context cost, not load counts. A loaded skill stays in context and is re-read (cache read)
+on every later call in that session, so rank by **carry = tool-result chars × assistant calls after
+the load** (read-only `state.db`: join `skill_view` tool_calls ids to `role='tool'` result lengths).
+Also count, per bot:
+- Forced preloads that never appear as `skill_view`: kanban review runs force-load `sdlc-review`
+  (`hermes_cli/kanban_db_dispatch.py`), visible as a user message starting `[IMPORTANT: The user
+  launched this CLI session with the "sdlc-review" skill preloaded`. Compare the bot's copy with
+  the bundled one in `hermes-agent/skills` — reviewer's grew 9k→18k chars via in-review patches.
+- Background review cost: `Background review complete: ... calls= cache_read= result=` lines in
+  `~/.hermes/logs/agent.log*` and `profiles/<p>/logs/agent.log*`; cadence is
+  `skills.creation_nudge_interval` (default 10 tool iterations; unset in bot configs).
+- `skill_manage` calls and `.curator_ledger.jsonl` actors per bot (edit churn).
+- Repeat loads in a session: most follow a compaction (`messages._compressed_summary=1`), so
+  they are legitimate — don't report them as waste.
+Compare with `sessions` cache_read+input per assistant call (baseline) and convert chars→tokens
+at ~2.75 chars/token, marked `[추정]` and as an upper bound (compaction drops carried text).
+Coder-side skills were <1% of its context; the reviewer is where skills matter. Project skills
+(e.g. a competition skill) stop costing when the project ends — weigh ROI by remaining weeks.
+Fixes that worked (12-18): `skills.creation_nudge_interval: 20` in the reviewer config (CLI warns
+"not a recognized key" but `agent_init.py` reads `skills.creation_nudge_interval`; verify with the
+Hermes venv `yaml.safe_load`), and shrinking the force-preloaded `sdlc-review` back to ~9.6k plus
+the biggest project skill to <20k via the split procedure (one subagent per skill, both checkers
+PASS, `skill_view` check). When a reference keeps most of its body under `## Contents`, split by
+bold-titled blocks and give each moved block its own `## ` heading in the sibling. The bot re-grows
+a trimmed skill through in-review patches — re-measure SKILL.md size a week later.
+Idle compaction (`compression.idle_compact_after_seconds`, default 0) only pays off for bots with
+long-lived Discord threads (here only the reviewer): measure >1h resume gaps and the context carried
+at each resume (reset the running total at `_compressed_summary` rows) before enabling. Gateway
+logs `Background idle compaction: session=... result=...`. Follow-up comparison script:
+`~/.hermes/scripts/perf_review.py --dry-run` (per-call context by source, resume context median,
+idle-compaction results, reviewer bg-review per day matched by `[session_id]`, skill sizes).
+
+Fixes, in order of effect per effort:
+1. Background-review cadence: back up the bot's `config.yaml`, then
+   `hermes -p <bot> config set skills.creation_nudge_interval 20`. The CLI warns "not a recognized
+   config key" — harmless, `agent/agent_init.py` reads `skills.creation_nudge_interval`. Prove the
+   value parsed under `skills:` with the Hermes venv (`~/.hermes/hermes-agent/venv/bin/python`,
+   `yaml.safe_load`), since the CLI may append it after a comment line. Kanban runs pick it up at
+   spawn; open chat sessions when their agent is rebuilt `[추정]`.
+2. Shrink the force-preloaded `sdlc-review` back toward its bundled size (≤10k) and diet
+   oversized project skills (SKILL.md ≤20k, big references split sideways) with the split
+   procedure above — one skill per subagent, tgz backup first, both checkers PASS.
+3. Merge overlapping bot skills only with the user's OK (they are bot-owned).
+Measure the effect as the bot's cache_read+input per assistant call before/after over a week.
+
+Applying it to threads that are already open: the user does not have to start a new thread.
+`/compress` (alias `/compact`) in that thread summarizes history — dropping skill bodies and big
+tool outputs loaded earlier — and ALWAYS rebuilds the system prompt (`agent/conversation_compression.py`),
+so new SOUL/skill-index changes land too. `/compress here N` keeps the last N exchanges verbatim;
+`/compress focus <topic>` steers the summary. Kanban runs are fresh sessions and need nothing.
+Offer `/compress` before suggesting `/new`.
 
 ## "Do the bots use plugins?"
 
