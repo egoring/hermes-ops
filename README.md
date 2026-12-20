@@ -28,7 +28,7 @@ flowchart TB
         RV -->|반려<br/>최대 2회| C
     end
 
-    LOOP -->|승인| F["🔎 fable 최종점검"]
+    LOOP -->|승인| F["🔎 fable<br/>최종점검"]
     F -->|결정용 보고서| D(["🙋 사용자 결정"])
     LOOP -.->|점검 생략| D
 ```
