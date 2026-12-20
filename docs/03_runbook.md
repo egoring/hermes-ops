@@ -416,3 +416,28 @@ warn 판정·주간 집계는 두 곳을 합쳐 센다. 같은 이유로 `<HERME
 | `c/` | `problems/`, `keys/`(작업 폴더 밖 정답), `results/<run_id>/` | 결과는 시행 폴더 누적 용량을 보고 정한다 |
 | `trigger/` | 스킬 트리거 회귀 결과 | 지우지 않는다 |
 | `changes.yaml`, `evals.yaml`, `prices.yaml` | 변경 기록부, 평가 설정(상한·모델), 단가표 | 사람이 고친다 |
+
+
+## R13. 스킬·SOUL 스냅샷 동기화 (공개 저장소)
+
+원본은 항상 `~/.hermes` 쪽이다. Hermes가 스킬을 계속 고치기 때문이다. 저장소에 있는 건 스냅샷이다.
+
+```bash
+python3 scripts/sync_skills.py   # 복사 + 검사. exit 1이면 커밋하지 않는다
+git add -A && git commit -m "skills sync" && git push
+```
+
+`--check`만 붙이면 복사 없이 검사만 한다. 그 밖의 인자는 무시하고 복사를 실행하니 `--help`로 확인하지 않는다. 커밋할 때는 pre-commit 훅(`scripts/leak_scan.sh`)이 한 번 더 검사한다.
+
+| 저장소 경로 | 원본 | 용도 |
+|---|---|---|
+| `skills/default/hermes-multi-profile-bot-fleet` | `~/.hermes/skills/devops/…` | 봇 fleet 운영 전반 (게이트웨이, 리뷰 루프, 알림) |
+| `skills/reviewer-bot/kanban-*` (3개) | `profiles/reviewer-bot/skills/…` | 태스크 위임, 검증 분석, 오케스트레이션 |
+| `souls/` | 각 프로필의 `SOUL.md` | 봇 역할 규칙 |
+| `scripts/hermes/` | `~/.hermes/scripts/`, `~/.hermes/hooks/`의 운영 스크립트 | 대기 카드 깨우기, 알림, 스킬 추천 훅 등 (ID 치환) |
+
+SOUL을 복사할 때 ID는 `<@USER_ID>`, `<ID>`, `<USER_NAME>`으로 바뀐다. 원본은 바뀌지 않는다. 추가 치환어, 금지어, 공개용 문구 치환은 git에서 제외한 `scripts/redact_local.txt`, `scripts/pii_local.txt`, `scripts/public_subs_local.txt`에 둔다. **저장소의 SOUL을 원본에 다시 복사하면 안 된다.** 알림이 깨진다.
+
+특정 프로젝트 전용 스킬과 Hermes 기본·허브 스킬은 넣지 않는다. 진행 중인 프로젝트 사례가 많은 파일은 `WITHHOLD`로 처리해 안내문만 올리고, 프로젝트가 끝나면 해제한다. 원본이 보관(`.archive`)된 스킬은 목록에서 뺀다. 다른 PC로 옮길 때는 각 폴더를 원본 경로에 복사한다.
+
+날짜별 변경 기록(`docs/변경이력.md`)에는 백업 경로가 들어 있어서 로컬에만 둔다.
