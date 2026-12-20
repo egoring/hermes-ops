@@ -2,70 +2,61 @@
 
 [Hermes Agent](https://github.com/NousResearch/hermes-agent)로 Discord 봇 4개를 역할별로 나눠 운영한 기록.
 
-> Ops notes (Korean) for four role-split Hermes Agent Discord bots running a kanban loop of design, implementation and review.
+> Ops notes (Korean) for role-split Hermes Agent Discord bots: a kanban loop of design, implementation and review, an independent final check by a different model, and the final decision left to the user.
 
-## 핵심
-
-- **봇 4개, 게이트웨이 1개**: 맥 한 대에서 설계, 구현, 보조, 최종점검 봇을 함께 돌린다.
-- **kanban 왕복 자동화**: reviewer가 카드를 만들고 coder가 구현하면 reviewer가 리뷰한다.
-- **행동 검사 플러그인**: 규칙 문장만으로 못 막는 실수를 플러그인으로 잡는다.
-- **최종 결정은 사람**: 제출, 배포, 재시작은 사용자가 정한다.
-
-## 구조
+## 운영 흐름
 
 ```mermaid
 flowchart LR
-    U(["🙋 사용자"])
-    CRON["⏰ cron 감시"] --> A["🔔 #알림"] --> U
+    U(["🙋 사용자<br/>요청"]) --> R
 
-    subgraph GW["🖥️ 게이트웨이 1개 — 봇 4개"]
-        direction TB
-        R["🧠 reviewer<br/>설계·리뷰"]
-        H["🙋‍♂️ helper<br/>가벼운 일"]
-        FB["🔎 fable<br/>마지막 확인"]
-        K["🛠️ coder<br/>구현"]
+    subgraph LOOP["📋 kanban 왕복"]
+        direction LR
+        R["🧠 reviewer<br/>설계"] -->|카드| C["🛠️ coder<br/>구현"]
+        C -->|증거 첨부<br/>리뷰 요청| RV["🧠 reviewer<br/>리뷰"]
+        RV -->|반려<br/>최대 3회| C
     end
 
-    CARD[("📋 kanban 카드")]
-
-    U <-->|Discord| GW
-    R <-->|"① 카드 만들기<br/>④ 승인·반려"| CARD
-    CARD <-->|"② 일 받기<br/>③ 리뷰 요청"| K
+    RV -->|승인| F["🔎 fable<br/>최종점검"]
+    F -->|결정용 보고서| D(["🙋 사용자<br/>결정"])
+    RV -.->|점검 생략| D
 ```
 
-| 봇 | 모델 | 역할 |
-|---|---|---|
-| 🧠 reviewer | claude-opus-5-5 | 설계, 리뷰 |
-| 🛠️ coder | claude-sonnet-5-5 | 구현, 테스트 |
-| 🙋‍♂️ helper | claude-sonnet-5-5 | 가벼운 일 |
-| 🔎 fable | claude-fable-5-2 | 최종점검 |
+| 단계 | 담당 | 하는 일 | 다음 단계로 가는 조건 |
+|---|---|---|---|
+| 1. 설계 | reviewer | 목표, 범위, 수치로 된 완료 기준을 카드에 적는다 | 구현 카드가 연결됨 |
+| 2. 구현 | coder | 구현하고 완료 기준을 실제로 실행한다 | 실행 결과를 증거로 붙여 리뷰 요청 |
+| 3. 리뷰 | reviewer | diff를 보고 검증을 다시 돌린다 | 승인, 반려(최대 3회), 재설계 중 하나 |
+| 4. 최종점검 | fable | 다른 모델로 핵심 수치를 처음부터 다시 계산한다 | 결정용 보고서 |
+| 5. 결정 | 사용자 | 제출, 배포, 종료를 정한다 | — |
 
-## 결과
+## 역할 구분
 
-| 항목 | 결과 |
-|---|---|
-| 리뷰어의 직접 코딩 차단 (role-guard) | 잘못 막은 일 0건 |
-| 미실행 명령 보고 감지 (evidence-gate) | 막을 뻔한 비율 46%에서 26% |
-| 쓰지 않은 스킬 표기 | 60번 중 10번에서 0번 |
-| 리뷰 스킬 크기 | 1만 8천 자에서 9.6천 자 |
+| 구분 | 봇 (모델) | 맡는 일 | 하지 않는 일 |
+|---|---|---|---|
+| 왕복 | 🧠 reviewer (Opus 5.5) | 설계, 리뷰 | 코드를 직접 많이 쓰기 |
+| 왕복 | 🛠️ coder (Sonnet 5.5) | 구현, 테스트 | 스스로 승인하기 |
+| 독립 점검 | 🔎 fable (Fable 5.2) | 제출, 배포 전 최종점검 | 코드 수정, 리뷰 요청, 결정 |
+| 보조 | 🙋‍♂️ helper (Sonnet 5.5) | 가벼운 질문과 정리 | 큰 구현 |
 
-## 배운 것
+fable은 왕복 밖에 둔다. 설계하고 리뷰한 모델과 같은 가정을 공유하지 않도록 다른 모델이 따로 검증한다. reviewer 승인은 "기준을 확인했다"는 뜻이고, fable 통과도 승인이 아니다. 결정은 사용자만 한다.
 
-- 규칙은 문장보다 검사 코드가 확실하다.
-- 새 검사는 경고만 하면서 오탐을 잰 뒤 막는다.
+## 운영 원칙
+
+- 규칙은 문장보다 검사 코드가 확실하다. 리뷰어의 직접 코딩(role-guard)과 미실행 명령 보고(evidence-gate)는 플러그인으로 잡는다.
+- 새 검사는 경고만 하면서 오탐을 잰 뒤 막는다. role-guard는 오탐 0건을 확인하고 막기로 바꿨다.
+- 감시와 보고는 토큰을 쓰지 않는 cron이 #알림 채널로 보낸다.
 - 스킬 본문은 짧게, 자세한 내용은 references로 뺀다.
-- 숫자는 확인한 뒤에 쓴다.
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
 | [`docs/00_시스템지도.md`](docs/00_시스템지도.md) | 전체 그림 (처음이면 여기부터) |
-| [`docs/01_운영구조.md`](docs/01_운영구조.md) | 구조와 설정 |
+| [`docs/01_운영구조.md`](docs/01_운영구조.md) | 구조, 설정, 파이프라인 |
 | [`docs/03_runbook.md`](docs/03_runbook.md) | 점검과 장애 대응 |
 | [`docs/05_결정기록.md`](docs/05_결정기록.md) | 결정과 근거 |
-
-나머지 문서와 `souls/`, `skills/`, `scripts/`는 [`docs/`](docs/)와 저장소 폴더에 있다.
+| [`docs/07_최종점검.md`](docs/07_최종점검.md) | fable 최종점검 |
 
 ## License
 
