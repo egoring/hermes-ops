@@ -18,8 +18,8 @@ fable은 설계하고 리뷰한 모델과 다른 모델이라 같은 가정을 �
 ## 운영 흐름
 
 ```mermaid
-flowchart LR
-    U(["🙋 사용자<br/>요청"]) --> R
+flowchart TB
+    U(["🙋 사용자 요청"]) --> LOOP
 
     subgraph LOOP["📋 kanban 왕복"]
         direction LR
@@ -28,9 +28,9 @@ flowchart LR
         RV -->|반려<br/>최대 2회| C
     end
 
-    RV -->|승인| F["🔎 fable<br/>최종점검"]
-    F -->|결정용 보고서| D(["🙋 사용자<br/>결정"])
-    RV -.->|점검 생략| D
+    LOOP -->|승인| F["🔎 fable 최종점검"]
+    F -->|결정용 보고서| D(["🙋 사용자 결정"])
+    LOOP -.->|점검 생략| D
 ```
 
 | 단계 | 담당 | 하는 일 | 규칙 |
