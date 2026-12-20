@@ -8,8 +8,8 @@
 # 1) 게이트웨이와 봇 연결
 launchctl list | grep ai.hermes.gateway
 grep -E "discord connected|ERROR" ~/.hermes/logs/gateway.log | tail -5
-# 2) 래퍼 복귀 여부 (0이어야 함, 06_이슈 #9)
-grep -c osascript ~/Library/LaunchAgents/ai.hermes.gateway.plist
+# 2) launchd 래퍼 CPU (1% 미만이어야 함, 06_이슈 #9). 09-29부터 JXA 래퍼가 정상이라 plist에 osascript가 있어도 된다
+ps -axo %cpu,command | grep osascript | grep -v grep
 # 3) 파이프라인 지표 → 04_운영지표.md 기록표에 한 줄 추가
 python3 ~/hermes-ops/scripts/kanban_metrics.py --days 7
 # 4) 오래 막힌 태스크 (지표 출력의 '열린 태스크' 표)
@@ -65,12 +65,10 @@ df -h ~ | tail -1
 
 | 순서 | 확인 |
 |---|---|
-| 1 | `grep -c osascript ~/Library/LaunchAgents/ai.hermes.gateway.plist` 결과가 1 이상이면 래퍼가 돌아온 것 |
-| 2 | (승인) 래퍼 재제거: 백업 `ai.hermes.gateway.plist.bak_osascript_20260925_2232` 와 새 plist를 diff 해서 `ProgramArguments`만 옮긴다(새 plist의 다른 변경은 유지). `launchctl bootout gui/$(id -u)/ai.hermes.gateway && launchctl bootstrap gui/$(id -u) <plist>` |
-| 3 | 봇 4개 connected, CPU 확인 `ps -o pid,%cpu,command -ax \| grep -i "hermes.*gateway" \| grep -v grep` |
-| 4 | 모델 ID가 새 카탈로그에 있는지 (`R2` 1번 명령) |
-| 5 | 행동 테스트 T3, T5, T6 |
-| 6 | kanban 도구·CLI 옵션 변화: `hermes kanban create --help` 를 이전과 비교 |
+| 1 | 봇 4개 connected, CPU 확인 `ps -o pid,%cpu,command -ax \| grep -iE "hermes.*gateway\|osascript" \| grep -v grep`. launchd 래퍼(osascript)는 1% 미만이어야 한다. 09-29 업데이트부터 upstream이 JXA 래퍼로 고쳐서(#127651) 래퍼를 지우지 않는다 |
+| 2 | 모델 ID가 새 카탈로그에 있는지 (`R2` 1번 명령) |
+| 3 | 행동 테스트 T3, T5, T6 |
+| 4 | kanban 도구·CLI 옵션 변화: `hermes kanban create --help` 를 이전과 비교 |
 
 ### webapp (v0.23.0)
 
@@ -135,7 +133,7 @@ EOF
 |---|---|
 | 봇 설정 | `profiles/<봇>/config.yaml.bak_*` |
 | SOUL | `profiles/<봇>/SOUL.md.bak_*` |
-| plist | `~/Library/LaunchAgents/ai.hermes.gateway.plist.bak_osascript_20260925_2232` |
+| plist | `~/Library/LaunchAgents/ai.hermes.gateway.plist.bak_osascript_20260925_2232` (09-29 업데이트 이전 수동 수정본이라 지금은 되돌리지 않는다) |
 | 폴더 이전 전체 | `~/.hermes/backups/20260928_mig/` |
 | 알림 구독 | `~/.hermes/backups/<날짜>_ops/<보드>_notify_subs.json` |
 | 문서·AGENTS | 각 git 저장소 이력 |
