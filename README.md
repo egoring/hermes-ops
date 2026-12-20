@@ -1,10 +1,8 @@
 # hermes-ops
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent)로 Discord 봇 4개를 역할별로 나눠 돌린 개인 운영 기록이다. 맥 한 대에서 게이트웨이 하나가 봇 4개를 함께 돌리고, 설계에서 구현, 리뷰로 이어지는 왕복은 kanban 보드로 자동으로 돌린다. 특정 프로젝트와 상관없는 운영 구조, 안전장치, 그 과정에서 내린 결정을 모아 두었다.
+[Hermes Agent](https://github.com/NousResearch/hermes-agent)로 Discord 봇 4개를 역할별로 나눠 돌린 개인 운영 기록이다. 맥 한 대에서 게이트웨이 하나가 봇 4개를 함께 돌리고, 설계에서 구현, 리뷰로 이어지는 왕복은 kanban 보드로 자동으로 돌린다.
 
-> Ops notes (Korean) for four Hermes Agent Discord bots split by role (Opus for design and review, Sonnet for implementation, Fable for final checks), sharing one gateway and a kanban loop of design, implementation and review. Includes role prompts, guard plugins' decision records, custom skills and upstream bug reports.
-
-**그대로 쓰는 템플릿이 아니다.** 2026-09~12에 한 사람의 환경(macOS, Hermes v0.21~v0.23)에서 확인한 값이다. 가져다 쓸 때는 자기 환경에서 다시 확인한다.
+> Ops notes (Korean) for four Hermes Agent Discord bots split by role (Opus for design and review, Sonnet for implementation, Fable for final checks), sharing one gateway and a kanban loop of design, implementation and review.
 
 ## 구조
 
@@ -35,7 +33,7 @@ flowchart LR
 | 🙋‍♂️ helper | claude-sonnet-5-5 (medium) | 가벼운 질문과 정리 | 큰 구현 |
 | 🔎 fable | claude-fable-5-2 (high) | 제출이나 배포 전 마지막 확인 | 결정하기 |
 
-봇의 역할은 각자의 `SOUL.md`에, 프로젝트 규칙은 프로젝트 폴더의 `AGENTS.md`에 둔다. 그래서 프로젝트가 바뀌어도 봇을 새로 만들지 않는다.
+봇의 역할은 각자의 `SOUL.md`에, 프로젝트 규칙은 프로젝트 폴더의 `AGENTS.md`에 둔다.
 
 ## 일이 도는 방식
 
@@ -45,11 +43,7 @@ flowchart LR
 4. reviewer가 승인하거나 이유를 적어 반려한다. 반려는 최대 2번이다.
 5. 결과는 카드를 시킨 Discord 대화로 알림이 온다. 제출, 배포, 재시작은 사용자가 정한다.
 
-감시와 보고는 토큰을 쓰지 않는 cron이 #알림 채널로 보낸다.
-
 ## 안전장치
-
-SOUL에 문장으로 적은 규칙만으로는 지켜지지 않는 실수가 있어서, 플러그인으로 봇의 실제 행동을 검사한다. 새 검사는 먼저 경고만 하면서 오탐을 재고, 충분히 낮아지면 막기로 바꾼다.
 
 | 장치 | 막는 실수 | 상태 |
 |---|---|---|
@@ -60,7 +54,7 @@ SOUL에 문장으로 적은 규칙만으로는 지켜지지 않는 실수가 있
 
 ## 운영하며 배운 것
 
-| 배운 것 | 근거 |
+| 배운 것 | 근거 (`docs/05_결정기록.md`) |
 |---|---|
 | 규칙을 강하게 적어도 모델에 따라 안 지켜진다 | 가벼운 모델은 쓰지 않은 스킬을 썼다고 60번 중 10번 적었다. 모델을 바꾸고 검증 플러그인을 넣자 0 (D21) |
 | 역할 위반은 대화 중의 작은 작업에서 나온다 | reviewer가 쓴 코드 174회 중 159회가 대화 중에 만든 운영 스크립트였다 (D23) |
@@ -68,8 +62,6 @@ SOUL에 문장으로 적은 규칙만으로는 지켜지지 않는 실수가 있
 | 스킬은 커질수록 매 호출을 무겁게 한다 | 리뷰마다 붙는 스킬이 9천 자에서 1만 8천 자로 불어 있었다. references로 옮겨 9.6천 자로 (D42) |
 | 숫자는 쓰기 전에 확인한다 | reviewer 답변의 4~7%가 나중에 스스로 고친 내용이었다. 답변 끝에 「전제와 근거」를 붙인다 (D33) |
 | 추론 강도를 올려도 반려율은 그대로였다 | coder medium과 xhigh의 반려율이 0.22와 0.20 (D30) |
-
-괄호의 D 번호는 `docs/05_결정기록.md`의 행이다. 결정마다 이유와 기각한 대안이 같이 있다.
 
 ## 문서
 
@@ -86,8 +78,6 @@ SOUL에 문장으로 적은 규칙만으로는 지켜지지 않는 실수가 있
 | `docs/08_통합대시보드_설계.md` | 통합 대시보드 설계 |
 | `souls/`, `skills/` | 봇 역할 규칙과 자작 스킬 스냅샷 |
 | `scripts/`, `issue_drafts/` | 보드 지표와 동기화 스크립트, upstream 제보 원문 |
-
-**`souls/`의 SOUL을 원본에 다시 복사하면 안 된다.** ID를 자리표시자로 바꿔 두어서 알림이 깨진다.
 
 ## License
 
