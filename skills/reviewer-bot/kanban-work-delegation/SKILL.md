@@ -123,7 +123,7 @@ check that it actually addressed the comment before relaying it.
 Intermediate coder/helper cards: `--delivery-mode notify` (user cost rule 10/27). `wake` only for a
 phase's final card, a card needing a user decision, and fable cards.
 
-**CLI subscribe shape (always):** `--guild-id <guild> --parent-chat-id <channel>`, an explicit `--delivery-mode`, and **no `--user-id`**. Read guild/parent from `state.db` `sessions.origin_json` for the thread. Rows created with `--user-id` and no mode list fine in `notify-list` but their cursor never moves, so nothing arrives; copying the user id from the gateway origin JSON is the tempting mistake.
+**CLI subscribe shape (always):** `--guild-id <guild> --parent-chat-id <channel>`, an explicit `--delivery-mode`, and **no `--user-id`**. Read guild/parent from `state.db` `sessions.origin_json` for the thread. Rows created with `--user-id` and no mode have been seen with a cursor that never moved on one board while the same shape delivered on another, so never trust a shape by itself: after the card's first event, check that `kanban_notify_subs.last_event_id` moved (`references/result-delivery.md`). Copying the user id from the gateway origin JSON is the tempting mistake.
 
 Subscription commands, `notify` vs `wake`, moving a project's alerts to a new thread, live-progress
 crons and the user's quiet hours (23:00–09:00 local): `references/result-delivery.md`. ETAs,

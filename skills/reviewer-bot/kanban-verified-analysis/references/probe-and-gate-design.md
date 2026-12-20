@@ -97,6 +97,10 @@ is created.
 - Also resolve every sub-question the worker raised in the block (e.g. which tree/order file to use: the one matching the chosen start). An open sub-question makes the worker block again.
 - If the card has already blocked once, tell the worker in that comment to handle the next user-decision point with "comment + `kanban_schedule`" instead of a block, because a second block trips the failure limit and sends the card to triage.
 
+## Size a zero-error spot check to the bulk action it licenses
+- A sample with 0 errors in n bounds the error rate at 1 − 0.05^(1/n) (95 %, ≈ 3/n): 16/16 still allows ~17 %, 60/60 ~5 %. Before a check like "16/16 looked right" authorises changing hundreds of rows, compute that bound, and if it is above what the user would accept, enlarge the sample (seeded `random.sample`, ids written into the card) rather than applying.
+- When the user conditions a go on the evidence ("근거가 맞다면 진행"), run that check yourself before creating the card, put the result and sample ids in the card body, and lead the reply with what was verified and how. Re-checking can also surface downstream effects the original evidence never covered (a data change that alters how existing screens render); fold those guards into the same card.
+
 ## Card inputs must not live in auto-pruned scratch
 - `ls` every tool or path a card names, including ones the project AGENTS.md lists: a
   documented helper can be missing, and the worker then improvises or blocks.

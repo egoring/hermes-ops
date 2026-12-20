@@ -121,3 +121,18 @@ df -h / | tail -1; docker info --format 'cpus={{.NCPU}} mem={{.MemTotal}}'; dock
    restarting Docker Desktop releases it.
 6. Report a before/after table (host free GB, Docker.raw size), what was kept and why, the dump
    path, and what must be rebuilt or re-downloaded if needed later.
+
+### Docker Model Runner models
+
+They sit on the host in `~/.docker/models`, outside `Docker.raw` and `docker system df`. Usage
+check and the CLI removal recipe: `disk-pressure-log-compression` skill → Phase 0 (group B and
+"Removing Docker Model Runner models").
+
+### Sha-tagged app images
+
+A `make deploy` that tags images with the git short SHA leaves one image per deploy per
+component (100+ after a month; they share layers, so reclaim is smaller than the sum). Collect
+the in-use images from `kubectl get deploy,cronjob -o jsonpath=...image`, keep those plus one
+previous api tag for rollback, `docker rmi` the rest of that repo's tags, then
+`docker image prune -f` + `docker builder prune -f`. Package caches (`uv cache prune`,
+`npm cache clean --force`) are safe extras; leave model/dataset caches to the usage check above.

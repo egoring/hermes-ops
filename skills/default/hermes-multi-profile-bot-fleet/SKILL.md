@@ -19,6 +19,11 @@ in this file is verified against process state, logs, or the kanban DB instead.
 
 - Gates that always need the user's OK: gateway restart/migrate and `hermes update` (all bots
   reconnect), protected AGENTS.md writes, pushes, anything leaving the machine, bot-owned skill edits.
+  A protected-file write (SOUL.md/AGENTS.md) raises an approval prompt in the app; if it times out the
+  write is refused — tell the user in one line and stop. Re-issue the identical edit only when the user
+  asks for the prompt again ("다시 창 뛄워줘"), never via another path (terminal/python) to dodge it.
+  Approval for a recommendation covers that item only: a push that comes out of it is still asked
+  separately, and hermes-hub pushes always get their own "push?" line.
 - Back up before editing SOUL.md / AGENTS.md / `config.yaml` / skills, and name the backup path in the report.
   `.env` copies (Discord tokens, keys) go to backups ENCRYPTED only: `age -r "$(cat ~/.config/age/hermes-backup.pub)"
   -o <dst>.age <src>` + `chmod 600`, verify `age -d -i ~/.config/age/hermes-backup.key <dst>.age | cmp - <src>`;
@@ -59,7 +64,7 @@ in this file is verified against process state, logs, or the kanban DB instead.
 
 | Layer | Path | Reaches the bot |
 |---|---|---|
-| Bot identity / role | `~/.hermes/profiles/<bot>/SOUL.md` | next NEW session, no restart (verified on v0.23 multiplex: an edit at 22:06 was in a 23:21 Discord session's stored prompt with no restart between); to prove an edit landed, take the sessions that started after the SOUL mtime and count how many have a prompt containing the new text. On v0.23 `sessions.system_prompt` is NULL, so join `sessions.system_prompt_hash` → `system_prompts.prompt` (open the DB read-only). A session that started a few minutes before the mtime can still include the edit, because its prompt is built at the first turn. Open threads keep their stored prompt until `/new` or `hermes -p <bot> sessions refresh-prompts --session <id>`. That command rebuilds the chosen session's prompt once on its next turn and breaks its prefix cache (without `--session` it hits every open session, which is costly on 300k-token threads); recommend a new thread for bloated threads, per-session refresh for recent active ones, and verify it landed (`references/gateway-ops.md` → Applying a SOUL change to a thread that is already running) |
+| Bot identity / role | `~/.hermes/profiles/<bot>/SOUL.md` | next NEW session, no restart (verified on v0.23 multiplex: an edit at 22:06 was in a 23:21 Discord session's stored prompt with no restart between); to prove an edit landed, take the sessions that started after the SOUL mtime and count how many have a prompt containing the new text. On v0.23 `sessions.system_prompt` is NULL, so join `sessions.system_prompt_hash` → `system_prompts.prompt` (open the DB read-only). A session that started a few minutes before the mtime can still include the edit, because its prompt is built at the first turn. Open threads keep their stored prompt until `/new`, `/compress` in that thread (compaction always rebuilds the system prompt and drops earlier loaded skill bodies — offer it first when the user wants to keep the thread), or `hermes -p <bot> sessions refresh-prompts --session <id>`. That command rebuilds the chosen session's prompt once on its next turn and breaks its prefix cache (without `--session` it hits every open session, which is costly on 300k-token threads); recommend a new thread for bloated threads, per-session refresh for recent active ones, and verify it landed (`references/gateway-ops.md` → Applying a SOUL change to a thread that is already running) |
 | Project rules | `<project>/AGENTS.md` | next session, no restart. Kanban workers (cwd = board `default_workdir`) get it in the system prompt. A chat turn gets it in the system prompt **only if the profile's `terminal.cwd` is the project dir**; unset, the gateway cwd is `$HOME` and AGENTS.md arrives lazily as `[Subdirectory context discovered: …]` inside the first tool result touching the project, so the first reply is written without it |
 | One-off instruction | kanban task body | immediately |
 
@@ -260,7 +265,10 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Discord bots reply "couldn't connect to the AI model service … /login", or every bot fails at once | `references/discord-bot-plumbing.md` → "The bot isn't answering" step 3 (shared OAuth login) |
 | Hub (127.0.0.1:3300) pages blank / 500 / time out | `references/dashboard-service.md` → probe each hop (agent → api pod → port-forward), host load first |
 | "또 다른 이상 있는지 전체 점검", "쓸데없는 크론 삭제" | `references/operator-workflow.md` → Full health check / Cron cleanup |
-| "디스크 정리할만한거 있나" | `disk-pressure-log-compression` skill → Phase 0 triage; Docker groups in `references/gateway-resource-usage.md` |
+| "디스크 정리할만한거 있나", "docker model 안 쓰는거 지우자" | `disk-pressure-log-compression` skill → Phase 0 triage + Model Runner removal; Docker groups and sha-tagged image pruning in `references/gateway-resource-usage.md` |
+| "자주 쓰는 스킬", "누가 만든 스킬인지" | `references/skills-management.md` → 자주 쓰는 스킬 / 누가 만든 스킬인지 |
+| "스킬 성능 개선 방향", "새 세션 말고 정리하는 방법" | `references/skills-management.md` → Skill performance review (carry ranking, nudge interval, skill diet, `/compress`) |
+| "근거 있는건 전부 수정" after a status list | fix only items backed by measured evidence (logs, code, counts); leave `[추정]` items untouched and say why; dig to the code-level root cause before patching (a timeout bump is not a fix when a cache is being emptied) |
 | Kanban review routing, Discord plumbing, alerts, dashboard, design doc, gateway CPU, ops repo, shell hooks | see References below |
 
 ## References
