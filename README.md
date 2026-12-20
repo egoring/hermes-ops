@@ -1,8 +1,15 @@
 # hermes-ops
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent)로 Discord 봇 4개를 역할별로 나눠 돌린 개인 운영 기록이다. 맥 한 대에서 게이트웨이 하나가 봇 4개를 함께 돌리고, 설계에서 구현, 리뷰로 이어지는 왕복은 kanban 보드로 자동으로 돌린다.
+[Hermes Agent](https://github.com/NousResearch/hermes-agent)로 Discord 봇 4개를 역할별로 나눠 운영한 기록.
 
-> Ops notes (Korean) for four Hermes Agent Discord bots split by role (Opus for design and review, Sonnet for implementation, Fable for final checks), sharing one gateway and a kanban loop of design, implementation and review.
+> Ops notes (Korean) for four role-split Hermes Agent Discord bots running a kanban loop of design, implementation and review.
+
+## 핵심
+
+- **봇 4개, 게이트웨이 1개**: 맥 한 대에서 설계, 구현, 보조, 최종점검 봇을 함께 돌린다.
+- **kanban 왕복 자동화**: reviewer가 카드를 만들고 coder가 구현하면 reviewer가 리뷰한다.
+- **행동 검사 플러그인**: 규칙 문장만으로 못 막는 실수를 플러그인으로 잡는다.
+- **최종 결정은 사람**: 제출, 배포, 재시작은 사용자가 정한다.
 
 ## 구조
 
@@ -26,58 +33,39 @@ flowchart LR
     CARD <-->|"② 일 받기<br/>③ 리뷰 요청"| K
 ```
 
-| 봇 | 모델 (추론 강도) | 하는 일 | 하지 않는 일 |
-|---|---|---|---|
-| 🧠 reviewer | claude-opus-5-5 (high) | 설계, 카드 만들기, 리뷰 | 코드를 직접 많이 쓰기 |
-| 🛠️ coder | claude-sonnet-5-5 (high) | 구현과 테스트, 증거를 붙여 리뷰 요청 | 스스로 승인하기 |
-| 🙋‍♂️ helper | claude-sonnet-5-5 (medium) | 가벼운 질문과 정리 | 큰 구현 |
-| 🔎 fable | claude-fable-5-2 (high) | 제출이나 배포 전 마지막 확인 | 결정하기 |
-
-봇의 역할은 각자의 `SOUL.md`에, 프로젝트 규칙은 프로젝트 폴더의 `AGENTS.md`에 둔다.
-
-## 일이 도는 방식
-
-1. 사용자가 Discord에서 reviewer에게 일을 맡긴다.
-2. reviewer가 목표, 합격 기준, 범위를 적은 카드를 만든다.
-3. coder가 카드를 받아 구현하고, 실행한 명령과 결과를 증거로 붙여 리뷰를 요청한다.
-4. reviewer가 승인하거나 이유를 적어 반려한다. 반려는 최대 2번이다.
-5. 결과는 카드를 시킨 Discord 대화로 알림이 온다. 제출, 배포, 재시작은 사용자가 정한다.
-
-## 안전장치
-
-| 장치 | 막는 실수 | 상태 |
+| 봇 | 모델 | 역할 |
 |---|---|---|
-| role-guard | reviewer가 코드를 직접 많이 쓰는 것 | 막기. 3일 관찰에서 잘못 막을 뻔한 일 0건 |
-| evidence-gate | coder가 실행하지 않은 명령을 했다고 적는 것 | 경고만. 막을 뻔한 비율 46%에서 26%로 내려감 |
-| skill-label-guard | 불러오지 않은 스킬을 썼다고 적는 것 | 고쳐서 내보냄 |
-| 누출 점검 | ID, 키, 진행 중인 프로젝트 내용의 공개 | 이 저장소에 커밋할 때마다 검사 |
+| 🧠 reviewer | claude-opus-5-5 | 설계, 리뷰 |
+| 🛠️ coder | claude-sonnet-5-5 | 구현, 테스트 |
+| 🙋‍♂️ helper | claude-sonnet-5-5 | 가벼운 일 |
+| 🔎 fable | claude-fable-5-2 | 최종점검 |
 
-## 운영하며 배운 것
+## 결과
 
-| 배운 것 | 근거 (`docs/05_결정기록.md`) |
+| 항목 | 결과 |
 |---|---|
-| 규칙을 강하게 적어도 모델에 따라 안 지켜진다 | 가벼운 모델은 쓰지 않은 스킬을 썼다고 60번 중 10번 적었다. 모델을 바꾸고 검증 플러그인을 넣자 0 (D21) |
-| 역할 위반은 대화 중의 작은 작업에서 나온다 | reviewer가 쓴 코드 174회 중 159회가 대화 중에 만든 운영 스크립트였다 (D23) |
-| 증거는 글자 그대로 대조해야 한다 | "같은 명령" 같은 요약을 미실행으로 보자 막을 뻔한 비율이 46%에서 26%로 (D38) |
-| 스킬은 커질수록 매 호출을 무겁게 한다 | 리뷰마다 붙는 스킬이 9천 자에서 1만 8천 자로 불어 있었다. references로 옮겨 9.6천 자로 (D42) |
-| 숫자는 쓰기 전에 확인한다 | reviewer 답변의 4~7%가 나중에 스스로 고친 내용이었다. 답변 끝에 「전제와 근거」를 붙인다 (D33) |
-| 추론 강도를 올려도 반려율은 그대로였다 | coder medium과 xhigh의 반려율이 0.22와 0.20 (D30) |
+| 리뷰어의 직접 코딩 차단 (role-guard) | 잘못 막은 일 0건 |
+| 미실행 명령 보고 감지 (evidence-gate) | 막을 뻔한 비율 46%에서 26% |
+| 쓰지 않은 스킬 표기 | 60번 중 10번에서 0번 |
+| 리뷰 스킬 크기 | 1만 8천 자에서 9.6천 자 |
+
+## 배운 것
+
+- 규칙은 문장보다 검사 코드가 확실하다.
+- 새 검사는 경고만 하면서 오탐을 잰 뒤 막는다.
+- 스킬 본문은 짧게, 자세한 내용은 references로 뺀다.
+- 숫자는 확인한 뒤에 쓴다.
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
-| `docs/00_시스템지도.md` | 처음이면 이것부터. 그림과 쉬운 설명 |
-| `docs/01_운영구조.md` | 봇, 설정, 규칙 층, 파이프라인 |
-| `docs/02_프로젝트_연결.md` | 새 프로젝트 붙이기 |
-| `docs/03_runbook.md` | 정기 점검, 업데이트, 장애 대응, 스냅샷 동기화 |
-| `docs/04_운영지표.md` | 지표 정의와 기록 |
-| `docs/05_결정기록.md` | 왜 이렇게 했나 |
-| `docs/06_이슈.md` | 미해결 이슈 |
-| `docs/07_최종점검.md` | fable-bot의 최종점검 흐름 |
-| `docs/08_통합대시보드_설계.md` | 통합 대시보드 설계 |
-| `souls/`, `skills/` | 봇 역할 규칙과 자작 스킬 스냅샷 |
-| `scripts/`, `issue_drafts/` | 보드 지표와 동기화 스크립트, upstream 제보 원문 |
+| [`docs/00_시스템지도.md`](docs/00_시스템지도.md) | 전체 그림 (처음이면 여기부터) |
+| [`docs/01_운영구조.md`](docs/01_운영구조.md) | 구조와 설정 |
+| [`docs/03_runbook.md`](docs/03_runbook.md) | 점검과 장애 대응 |
+| [`docs/05_결정기록.md`](docs/05_결정기록.md) | 결정과 근거 |
+
+나머지 문서와 `souls/`, `skills/`, `scripts/`는 [`docs/`](docs/)와 저장소 폴더에 있다.
 
 ## License
 
