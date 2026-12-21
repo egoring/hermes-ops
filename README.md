@@ -6,21 +6,48 @@
 
 ## 역할
 
-| 봇 | 모델 (추론) | 맡는 일 | 하지 않는 일 |
-|---|---|---|---|
-| 🧠 reviewer | Opus 5.5 (high) | 설계, 리뷰, 어려운 버그 | 구현, 🟡🟢만으로 반려 |
-| 🛠️ coder | Sonnet 5.5 (high) | 구현, 테스트 (일의 대부분) | 스펙 바꾸기, 스스로 승인 |
-| 🔎 auditor | Fable 5.2 (high) | 제출, 배포 전 최종점검 | 코드 수정, 결정 |
-| 🙋‍♂️ helper | Sonnet 5.5 (medium) | 짧은 질문, 잡일 카드 | 코드 작성, 설계 |
+<table>
+<tr>
+<td width="50%" valign="top">
+<b>🧠 reviewer</b><br>
+<sub>Opus 5.5 (high) | kanban 왕복</sub><br><br>
+✅ 설계 카드, 리뷰, 어려운 버그<br>
+🚫 구현, 🟡🟢만으로 반려<br>
+↪️ 반려 2회 넘으면 재설계<br>
+🛡️ role-guard (막기)
+</td>
+<td width="50%" valign="top">
+<b>🛠️ coder</b><br>
+<sub>Sonnet 5.5 (high) | kanban 왕복</sub><br><br>
+✅ 구현, 테스트, 실행 증거<br>
+🚫 스펙 바꾸기, 스스로 승인<br>
+↪️ 막히면 reviewer에게<br>
+🛡️ evidence-gate (경고)
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>🔎 auditor</b><br>
+<sub>Fable 5.2 (high) | 왕복 밖 독립 점검</sub><br><br>
+✅ 제출, 배포 전 최종점검<br>
+🚫 코드 수정, 결정<br>
+↪️ 고칠 사람만 권한다<br>
+🛡️ 설계와 다른 모델
+</td>
+<td width="50%" valign="top">
+<b>🙋‍♂️ helper</b><br>
+<sub>Sonnet 5.5 (medium) | 보조</sub><br><br>
+✅ 짧은 질문, 잡일 카드<br>
+🚫 코드 작성, 설계<br>
+↪️ coder나 reviewer에게<br>
+🛡️ 적힌 경로만 커밋
+</td>
+</tr>
+</table>
 
-| 봇 | 내놓는 것 | 넘길 때 | 지키는 장치 |
-|---|---|---|---|
-| 🧠 reviewer | 설계 카드, 리뷰 결과 | 반려 2회 넘으면 재설계 | role-guard (막기) |
-| 🛠️ coder | 구현과 실행 증거 | 막히면 reviewer에게 | evidence-gate (경고) |
-| 🔎 auditor | 결정용 보고서 | 고칠 사람만 권한다 | 다른 모델 |
-| 🙋‍♂️ helper | 짧은 답, 파일 정리 | coder나 reviewer에게 | 카드에 적힌 경로만 커밋 |
+<sub>✅ 하는 일 🚫 하지 않는 일 ↪️ 넘길 때 🛡️ 지키는 장치</sub>
 
-reviewer와 coder가 kanban 왕복을 돌고, auditor(봇 이름 `fable-bot`)는 왕복 밖에서 따로 점검한다. 승인도 점검 통과도 결정이 아니며, 결정은 사용자만 한다.
+auditor의 봇 이름은 `fable-bot`이다. 승인도 점검 통과도 결정이 아니며, 결정은 사용자만 한다.
 
 ## 운영 흐름
 
