@@ -15,10 +15,10 @@
 
 | 봇 | 내놓는 것 | 넘길 때 | 지키는 장치 |
 |---|---|---|---|
-| 🧠 reviewer | 합격 명령이 적힌 카드, 🔴🟡🟢 리뷰 | 반려 2회를 넘기면 재설계 | role-guard (막기) |
+| 🧠 reviewer | 설계 카드, 리뷰 결과 | 반려 2회 넘으면 재설계 | role-guard (막기) |
 | 🛠️ coder | 구현과 실행 증거 | 막히면 reviewer에게 | evidence-gate (경고) |
-| 🔎 auditor | 결정용 보고서 | 고칠 사람만 권한다 | 다른 모델이라 가정을 공유하지 않음 |
-| 🙋‍♂️ helper | 짧은 답, 파일 정리 | 코드는 coder, 설계는 reviewer에게 | 카드에 적힌 경로만 커밋 |
+| 🔎 auditor | 결정용 보고서 | 고칠 사람만 권한다 | 다른 모델 |
+| 🙋‍♂️ helper | 짧은 답, 파일 정리 | coder나 reviewer에게 | 카드에 적힌 경로만 커밋 |
 
 reviewer와 coder가 kanban 왕복을 돌고, auditor(봇 이름 `fable-bot`)는 왕복 밖에서 따로 점검한다. 승인도 점검 통과도 결정이 아니며, 결정은 사용자만 한다.
 
