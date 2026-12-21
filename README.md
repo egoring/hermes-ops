@@ -14,7 +14,8 @@
 ✅ 설계 카드, 리뷰, 어려운 버그<br>
 🚫 구현, 🟡🟢만으로 반려<br>
 ↪️ 반려 2회 넘으면 재설계<br>
-🛡️ role-guard (막기)
+🛡️ role-guard (막기)<br>
+<img width="380" height="1" alt="">
 </td>
 <td width="50%" valign="top">
 <b>🛠️ coder</b><br>
@@ -22,7 +23,8 @@
 ✅ 구현, 테스트, 실행 증거<br>
 🚫 스펙 바꾸기, 스스로 승인<br>
 ↪️ 막히면 reviewer에게<br>
-🛡️ evidence-gate (경고)
+🛡️ evidence-gate (경고)<br>
+<img width="380" height="1" alt="">
 </td>
 </tr>
 <tr>
@@ -32,7 +34,8 @@
 ✅ 제출, 배포 전 최종점검<br>
 🚫 코드 수정, 결정<br>
 ↪️ 고칠 사람만 권한다<br>
-🛡️ 설계와 다른 모델
+🛡️ 설계와 다른 모델<br>
+<img width="380" height="1" alt="">
 </td>
 <td width="50%" valign="top">
 <b>🙋‍♂️ helper</b><br>
@@ -40,7 +43,8 @@
 ✅ 짧은 질문, 잡일 카드<br>
 🚫 코드 작성, 설계<br>
 ↪️ coder나 reviewer에게<br>
-🛡️ 적힌 경로만 커밋
+🛡️ 적힌 경로만 커밋<br>
+<img width="380" height="1" alt="">
 </td>
 </tr>
 </table>
