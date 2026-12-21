@@ -8,48 +8,50 @@
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td valign="top">
 <b>🧠 reviewer</b><br>
-<sub>Opus 5.5 (high) | kanban 왕복</sub><br><br>
-✅ 설계 카드, 리뷰, 어려운 버그<br>
-🚫 구현, 🟡🟢만으로 반려<br>
-↪️ 반려 2회 넘으면 재설계<br>
-🛡️ role-guard (막기)<br>
+<sub>Opus 5.5 | kanban 왕복</sub><br><br>
+✅ 하는 일: 설계, 리뷰, 어려운 버그<br>
+📦 내놓는 것: 설계 카드, 리뷰 결과<br>
+↪️ 넘길 때: 반려 2회 넘으면 재설계<br>
+🚫 안 하는 일: 구현, 🟡🟢만으로 반려<br>
+🛡️ 장치: role-guard (막기)<br>
 <img width="380" height="1" alt="">
 </td>
-<td width="50%" valign="top">
+<td valign="top">
 <b>🛠️ coder</b><br>
-<sub>Sonnet 5.5 (high) | kanban 왕복</sub><br><br>
-✅ 구현, 테스트, 실행 증거<br>
-🚫 스펙 바꾸기, 스스로 승인<br>
-↪️ 막히면 reviewer에게<br>
-🛡️ evidence-gate (경고)<br>
+<sub>Sonnet 5.5 | kanban 왕복</sub><br><br>
+✅ 하는 일: 구현, 테스트<br>
+📦 내놓는 것: 구현과 실행 증거<br>
+↪️ 넘길 때: 막히면 reviewer에게<br>
+🚫 안 하는 일: 스펙 바꾸기, 스스로 승인<br>
+🛡️ 장치: evidence-gate (경고)<br>
 <img width="380" height="1" alt="">
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top">
+<td valign="top">
 <b>🔎 auditor</b><br>
-<sub>Fable 5.2 (high) | 왕복 밖 독립 점검</sub><br><br>
-✅ 제출, 배포 전 최종점검<br>
-🚫 코드 수정, 결정<br>
-↪️ 고칠 사람만 권한다<br>
-🛡️ 설계와 다른 모델<br>
+<sub>Fable 5.2 | 왕복 밖 독립 점검</sub><br><br>
+✅ 하는 일: 제출, 배포 전 최종점검<br>
+📦 내놓는 것: 결정용 보고서<br>
+↪️ 넘길 때: 고칠 사람만 권한다<br>
+🚫 안 하는 일: 코드 수정, 결정<br>
+🛡️ 장치: 설계와 다른 모델<br>
 <img width="380" height="1" alt="">
 </td>
-<td width="50%" valign="top">
+<td valign="top">
 <b>🙋‍♂️ helper</b><br>
-<sub>Sonnet 5.5 (medium) | 보조</sub><br><br>
-✅ 짧은 질문, 잡일 카드<br>
-🚫 코드 작성, 설계<br>
-↪️ coder나 reviewer에게<br>
-🛡️ 적힌 경로만 커밋<br>
+<sub>Sonnet 5.5 | 보조</sub><br><br>
+✅ 하는 일: 짧은 질문, 잡일 카드<br>
+📦 내놓는 것: 짧은 답, 파일 정리<br>
+↪️ 넘길 때: coder나 reviewer에게<br>
+🚫 안 하는 일: 코드 작성, 설계<br>
+🛡️ 장치: 적힌 경로만 커밋<br>
 <img width="380" height="1" alt="">
 </td>
 </tr>
 </table>
-
-<sub>✅ 하는 일 🚫 하지 않는 일 ↪️ 넘길 때 🛡️ 지키는 장치</sub>
 
 auditor의 봇 이름은 `fable-bot`이다. 승인도 점검 통과도 결정이 아니며, 결정은 사용자만 한다.
 
