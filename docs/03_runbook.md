@@ -274,7 +274,7 @@ lock하면 에이전트가 그 스킬을 고치지 못한다. 읽기와 자동 �
 
 ## R12. 평가 운영 (09 §5·§6.3)
 
-> 코드와 테스트, 실행 파일은 `~/.hermes/evals/`에 만들어져 있다. **cron 등록은 0건이고 아직 활성화 전**이다. 사용자 결정(11-21)에 따라 전체를 구현하고 통합 검증을 거친 뒤 한 번에 활성화한다. 이 절의 등록 명령은 활성화 때 사용자나 승인받은 reviewer가 쓴다. 평가 LLM은 평가 전용 키만 쓴다(D25·D26).
+> 코드와 테스트, 실행 파일은 `~/.hermes/evals/`에 있다. 평가 cron 6개가 reviewer 프로필에 등록돼 돈다. 판정 제출(`eval-judge-submit`)은 12-21 보정 통과 뒤 마지막으로 켰다(D43). 평가 LLM은 평가 전용 키만 쓴다(D25·D26).
 
 ### 12.1 구성요소
 
@@ -288,10 +288,11 @@ lock하면 에이전트가 그 스킬을 고치지 못한다. 읽기와 자동 �
 | C 스킬 효과 + J3 | `eval_c_run.py`, `eval_c_report.py` | 고정 문제로 ON/OFF 시행, 결과는 `c/results/<run>/` | 수동(cron 없음) | — | `~/.hermes/hermes-agent/venv/bin/python` | 평가 키 |
 | 트리거 회귀 | `skill_trigger_eval.py` | 합성 질문으로 스킬 로드 확인, 결과는 `trigger/<시각>.jsonl` | 수동 | — | 같음 | 평가 키 |
 | 판정기 보정 | `eval_calib.py` | 라벨 CSV 추출, 합의율과 κ 계산, 합격 판정 | 수동 | — | `/opt/anaconda3/bin/python3` | 0 |
+| 보정 판정 실행 | `eval_calib_run.py` | 보정 표본의 프롬프트 내보내기, 배치 제출과 수거, 모델별 라벨 CSV 병합 | 수동 | — | `~/.hermes/hermes-agent/venv/bin/python`(SDK) | 평가 키 |
 | 키 점검 | `check_key.py` | 평가 키 형식 확인, 모델 조회, 최소 호출 1회 | 수동 | — | `~/.hermes/hermes-agent/venv/bin/python` | 평가 키(약 $0.0001) |
 | 야간 실패 알림 보류·방출 | `eval_cron_quiet.py` | 4개 작업 래퍼가 23~09시에 실패하면 알림 대신 `quiet_hold/eval-cron-fail.jsonl`에 보류하고(30건 상한), 09:05에 한 번에 낸다 | 매일 09:05 | `eval-alert-flush` (`eval_alert_flush.sh`) | `/opt/anaconda3/bin/python3` | 0 |
 
-실행 파일은 `~/.hermes/evals/cron/*.sh` 6개(권한 755)다. `eval_snap.sh`, `eval_kchecks.sh`, `eval_judge_submit.sh`, `eval_judge_collect.sh`는 첫 줄에서 `eval_cron_quiet.py run`으로 자기를 다시 실행한다. 23~09시에 0이 아닌 코드로 끝나면 실패 내용을 보류하고 종료 코드 0으로 끝낸다. 이때 stdout에는 `QUIET_HELD …`가 찍힌다. 다른 시간에는 종료 코드를 그대로 낸다. `eval_judge_submit.sh`·`eval_judge_collect.sh`는 J1 다음 J2를 부르고, 429·overloaded(종료 코드 3)면 J2를 건너뛰고 그 코드로 끝난다.
+실행 파일은 `~/.hermes/evals/cron/*.sh` 6개(권한 755)다. `eval_snap.sh`, `eval_kchecks.sh`, `eval_judge_submit.sh`, `eval_judge_collect.sh`는 첫 줄에서 `eval_cron_quiet.py run`으로 자기를 다시 실행한다. 23~09시에 0이 아닌 코드로 끝나면 실패 내용을 보류하고 종료 코드 0으로 끝낸다. 이때 stdout에는 `QUIET_HELD …`가 찍힌다. 다른 시간에는 종료 코드를 그대로 낸다. `eval_judge_submit.sh`·`eval_judge_collect.sh`는 J1 다음 J2를 부르고, 429·overloaded(종료 코드 3)면 J2를 건너뛰고 그 코드로 끝난다. 두 래퍼는 SDK를 부르기 전에 `unset PYTHONPATH`를 한다. 게이트웨이가 넘기는 `PYTHONPATH`가 다른 파이썬 버전의 패키지 폴더를 가리켜 venv의 `pydantic_core`를 가리기 때문이다. 이 줄이 없으면 수거 cron이 `import pydantic` traceback으로 매시간 실패한다(12-21). 이런 실패는 키 문제가 아니다.
 
 ### 12.2 활성화 순서 (사람이 한다)
 
@@ -342,16 +343,21 @@ hermes -p reviewer-bot cron runs <eval-snap의 job_id> --limit 3   # 3분 안에
 ### 12.6 보정 (판정기 J1·J2)
 
 - 주기: 첫 보정은 B0 스냅샷을 켠 지 2주 뒤에 한다. 이후에는 8주마다, 그리고 판정 모델이나 루브릭을 바꿀 때 한다. 매월 무작위 10건을 사용자가 다시 판정해 합의율이 기준 아래로 떨어지면 즉시 다시 한다.
-- 합격 기준과 사람이 할 몫은 09 §5.5에 있다. 회당 약 45분 걸린다. 순서는 `eval_calib.py` 하위 명령 기준이다.
+- 합격 기준과 사람이 할 몫은 09 §5.5에 있다(로컬 전용). 최종 판정은 손대지 않은 25%(검증용)로 한다. 순서는 아래와 같다. `eval_calib_run.py`는 SDK가 있는 venv에서 `env -u PYTHONPATH`로 부른다.
 ```bash
-python3 ~/.hermes/evals/bin/eval_calib.py extract --kind j1 --until <KST 시각> --seed <N> --out <labels.csv>   # j2도 같다
-#  → reviewer가 prelabel_reviewer 열을 채운다
-python3 ~/.hermes/evals/bin/eval_calib.py plan --kind j1 --labels <labels.csv> --models claude-opus-5-5,claude-sonnet-5-5 --repeats 2 --dry-run   # 개수·예상 비용만
-#  → 판정 실행(reviewer, 사용자 승인 뒤)이 judge 열을 채운다. J1은 opus·sonnet 둘 다 돌린다
-python3 ~/.hermes/evals/bin/eval_calib.py review-list --labels <labels.csv> --seed <N> --out <review.csv>      # 판정기와 어긋난 것 전부 + 무작위 20건
-#  → 사용자가 label_user 열을 채운다
-python3 ~/.hermes/evals/bin/eval_calib.py metrics --kind j1 --labels <labels.csv> --model <모델> --json        # 합격 판정
+python3 ~/.hermes/evals/bin/eval_calib.py extract --kind j1 --until <KST 시각> --seed <N> --out <labels.csv>   # j2도 같다. J1은 suggest-d로 D 후보를 뽑아 --d-candidates로 다시 추출
+R="env -u PYTHONPATH ~/.hermes/hermes-agent/venv/bin/python ~/.hermes/evals/bin/eval_calib_run.py"
+$R export --kind j1 --labels <labels.csv> --out <prompts_j1>    # 판정기가 받는 글 그대로. reviewer가 이것만 보고 prelabel_reviewer를 채운다(블라인드)
+$R submit --kind j1 --labels <labels.csv> --models claude-opus-5-5,claude-sonnet-5-5 --repeats 2 --dry-run   # 개수와 예상 비용
+$R submit --kind j1 --labels <labels.csv> --models claude-opus-5-5,claude-sonnet-5-5 --repeats 2             # 사용자 승인 뒤
+$R collect --kind j1                                            # 끝난 배치 수거. 다시 불러도 같다
+$R merge --kind j1 --labels <labels.csv>                        # 모델별 <kind>_labels.<모델>.csv
+python3 ~/.hermes/evals/bin/eval_calib.py review-list --labels <모델별 csv> --model <모델> --seed <N> --out <review.csv>   # 어긋난 것 전부 + 무작위 20건
+python3 ~/.hermes/evals/bin/eval_calib.py metrics --kind j1 --labels <모델별 csv> --model <모델>                          # [holdout] 줄이 최종 판정
 ```
+- 수거 결과에 `parse_error`가 많으면 사용자 판정 전에 출력 토큰부터 본다. 모두 요청 상한에 걸려 있으면 답이 잘린 것이다. `eval_judge.py`의 상한 상수를 올리고 `submit --retry`로 그 항목만 다시 낸다(12-21에 J1을 4096에서 12000으로 올렸다).
+- 예비 라벨은 판정기와 같은 범위로 매긴다. J1은 받은 주장 목록만 판정하므로, 목록 밖에서 찾은 오류는 `note`에만 적고 fail로 치지 않는다. 범위가 다르면 판정기 품질이 아니라 범위 차이를 재게 된다.
+- 루브릭을 고칠 때는 조정용(75%)에서 어긋난 건만 보고 고친다. 검증용에 든 건을 보고 고치면 시험 문제를 보고 답을 맞추는 셈이다. 새 판은 `HERMES_EVALS_CALIB_RUBRIC=v2`로 따로 돌리면 v1 결과를 덮지 않는다. 끝나면 변수를 지운다.
 - `review-list`는 judge 열이 채워진 뒤에 부른다. 비어 있으면 전부 어긋난 것으로 세어 전체가 사용자에게 간다(`eval_calib.py` `user_review_list`).
 - J1 모델은 두 모델의 `metrics` 결과를 놓고 `choose_j1_model`(`eval_calib.py:506`)로 정해 `evals.yaml`의 `j1_model`에 적는다. 합격한 쪽 중 합의율이 높은 쪽을 고르고, 차이가 0.005 미만이면 sonnet을 고른다.
 - **상태 파일은 사람이 쓴다**(도구가 쓰지 않는다): `metrics`가 합격이면 `~/.hermes/evals/b/calib/j1_status.json`을 `{"pass": true, "model": "<모델>", "checked_at": "<KST 시각>"}`로 만든다(J2는 `j2_status.json`). 주간 보고는 `pass`가 JSON `true`일 때만 "보정 통과"로 읽고, 그 밖의 경우(파일 없음, `false`, 문자열)에는 절 첫 줄에 `미보정 — 판정·결정에 쓰지 않는다`를 붙인다.
