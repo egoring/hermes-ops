@@ -283,7 +283,7 @@ lock하면 에이전트가 그 스킬을 고치지 못한다. 읽기와 자동 �
 | A + 주간 보고 | `~/hermes-ops/scripts/kanban_metrics.py`, `eval_compare.py`, `~/.hermes/evals/bin/eval_weekly_report.py` | 6절 보고서를 `reports/<주>.md`에 쓰고 요약을 `quiet_hours.emit()`으로 알린다 | 월 09:40 | `eval-weekly-report` (`eval_weekly_report.sh`) | `/opt/anaconda3/bin/python3` | 0 |
 | B0 스냅샷 | `eval_snap.py` | 리뷰 요청 때의 문서 상태를 `snap/`에 저장 | 2분마다 | `eval-snap` (`eval_snap.sh`) | `/opt/anaconda3/bin/python3` | 0 |
 | B(i) 코드 검사 | `eval_kchecks.py` | K1~K8을 `b/k_checks.jsonl`에 창별로 쌓음(같은 창은 교체, 35일 보관) | 매일 04:30 | `eval-kchecks` (`eval_kchecks.sh`) | `/opt/anaconda3/bin/python3` | 0 |
-| B(ii) 판정 제출 | `eval_judge.py --submit` (J1 → J2), `eval_llm.py`, `eval_guard.py` | 지난 주 표본·반려를 Message Batches로 제출 | 매일 03:00 | `eval-judge-submit` (`eval_judge_submit.sh`) | `~/.hermes/hermes-agent/venv/bin/python`(SDK) | 평가 키 |
+| B(ii) 판정 제출 | `eval_judge.py --submit` (J1 → J2), `eval_llm.py`, `eval_guard.py` | 지난 주 표본·반려를 Message Batches로 제출 | 매일 03:30 | `eval-judge-submit` (`eval_judge_submit.sh`) | `~/.hermes/hermes-agent/venv/bin/python`(SDK) | 평가 키 |
 | B(ii) 판정 수거 | `eval_judge.py --collect` | 끝난 배치를 `b/j1/<주>.jsonl`·`b/j2/<주>.jsonl`과 장부에 씀 | 매시 정각 | `eval-judge-collect` (`eval_judge_collect.sh`) | `~/.hermes/hermes-agent/venv/bin/python`(SDK) | 평가 키 |
 | C 스킬 효과 + J3 | `eval_c_run.py`, `eval_c_report.py` | 고정 문제로 ON/OFF 시행, 결과는 `c/results/<run>/` | 수동(cron 없음) | — | `~/.hermes/hermes-agent/venv/bin/python` | 평가 키 |
 | 트리거 회귀 | `skill_trigger_eval.py` | 합성 질문으로 스킬 로드 확인, 결과는 `trigger/<시각>.jsonl` | 수동 | — | 같음 | 평가 키 |
@@ -309,7 +309,7 @@ ls -l ~/.hermes/profiles/reviewer-bot/scripts/eval_*.sh   # 6개, -rwxr-xr-x
 D="<알림 대상>"
 hermes -p reviewer-bot cron create "every 2m"   --name eval-snap          --script eval_snap.sh          --no-agent --deliver local --failure-deliver "$D" --timezone Asia/Seoul
 hermes -p reviewer-bot cron create "30 4 * * *" --name eval-kchecks       --script eval_kchecks.sh       --no-agent --deliver local --failure-deliver "$D" --timezone Asia/Seoul
-hermes -p reviewer-bot cron create "0 3 * * *"  --name eval-judge-submit  --script eval_judge_submit.sh  --no-agent --deliver local --failure-deliver "$D" --timezone Asia/Seoul   # 보정 통과 뒤에만
+hermes -p reviewer-bot cron create "30 3 * * *" --name eval-judge-submit  --script eval_judge_submit.sh  --no-agent --deliver local --failure-deliver "$D" --timezone Asia/Seoul   # 보정 통과 뒤에만. 정각은 수거(매시 0분)와 같은 잠금을 다퉈 건너뛰어진다
 hermes -p reviewer-bot cron create "0 * * * *"  --name eval-judge-collect --script eval_judge_collect.sh --no-agent --deliver local --failure-deliver "$D" --timezone Asia/Seoul
 hermes -p reviewer-bot cron create "40 9 * * 1" --name eval-weekly-report --script eval_weekly_report.sh --no-agent --deliver "$D" --timezone Asia/Seoul
 hermes -p reviewer-bot cron create "5 9 * * *"  --name eval-alert-flush   --script eval_alert_flush.sh   --no-agent --deliver "$D" --timezone Asia/Seoul
