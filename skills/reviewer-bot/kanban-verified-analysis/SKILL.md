@@ -130,7 +130,11 @@ is loosening a criterion after seeing the result, even with a good reason. Appro
 implementation if nothing else is wrong, record the criterion as **unmet against the original
 number**, quote the measured values and the design-level limit, and hand the user
 "accept as override / fix (with its cost)". If you already relaxed it, say so to the user with
-a leading `정정:` and comment the correction on the card. Before writing any timing gate,
+a leading `정정:` and comment the correction on the card. A "design judgment" comment you post
+as spec author while the card waits for review, rewriting an expected value after the worker
+reported the conflict, is the same loosening (a final check graded it "결과 보고 완화"). When your
+spec contradicts itself, tell the user in that reply which criterion changed from what to what,
+and record it in the decisions log and the card doc in the same turn, not later. Before writing any timing gate,
 read the mechanism's period (poll interval, cron, TTL) so the number is reachable at all. The
 same reachability check applies to coverage and tolerance gates: a "≥90% of the work matched"
 gate must exclude parts the method structurally cannot match (e.g. a half that is not a mirror
@@ -257,7 +261,7 @@ how a headline cause ends up refuted by the consultant instead of by you.
 This matters for reporting too: name your own overturned calls as explicitly as the worker's.
 A verification log that only ever catches the worker is not measuring itself.
 
-- references/probe-and-gate-design.md — open it and check every gate line of the card against it before `create` (knowing a rule is not applying it: a card that gated a sweep's identity check on the swept quantity blocked its worker although the rule was already here). Covers cards that compare solutions (align exact symmetries first), sets a target against a public value under a stricter margin, runs a count test (write Y_crit and power), closes a path on a lower bound (candidate-set scope, lazy real-pricing loop), gates arms on a pipeline-dependent quantity (use same-builder official cost, not a per-unit constant), resumes a blocked card under a changed purpose, gates a stochastic sweep on an identity check (never on the swept quantity), sets a tolerance for reproducing a published component (gate on argmax/Δp at the precision used, not raw features), sizes a zero-error spot check that licenses a bulk change (1 − 0.05^(1/n)), or cites scratch files/tools.
+- references/probe-and-gate-design.md — open it and check every gate line of the card against it before `create` (knowing a rule is not applying it: a card that gated a sweep's identity check on the swept quantity blocked its worker although the rule was already here). Covers cards that compare solutions (align exact symmetries first), sets a target against a public value under a stricter margin, runs a count test (write Y_crit and power), closes a path on a lower bound (candidate-set scope, lazy real-pricing loop), gates arms on a pipeline-dependent quantity (use same-builder official cost, not a per-unit constant), resumes a blocked card under a changed purpose, gates a stochastic sweep on an identity check (never on the swept quantity), sets a tolerance for reproducing a published component (gate on argmax/Δp at the precision used, not raw features), sizes a zero-error spot check that licenses a bulk change (1 − 0.05^(1/n)), designs a continuation/homotopy probe (freeze the shrunk part, pin both ends), compares methods (equal total budget, do-nothing baseline before "failed to absorb"), re-measures a worker's number in a persistent shell (subshell for env scripts), cites scratch files/tools, searches rewrite sites in an already-optimised artifact (count them statically first), or proposes a from-scratch redesign (benchmark independent attempts first; prove a public source bundle is the incumbent's real ancestor before reading it).
 
 ## Writing cards
 

@@ -10,6 +10,7 @@
   - Auditing per-bot config ("설정 체크")
 - Turning text rules into enforcement ("규칙을 강제")
   - Building, testing and activating guard plugins
+  - Keeping post-hoc eval checks in step with the gate
 - Skill routing: recommend → use → self-improve
 - Integrated verification before activating a bundle
 - Evaluating a change without re-running tasks
@@ -276,6 +277,35 @@ same day the evidence gate goes to warn mode. A replay where nearly every sessio
 "evidence missing" means the instruction is absent, and warn logs collected then are useless.
 Then the role guard in warn mode, restart (user, zero workers), warn for ~3 days, and promote to
 enforce only after the replay-found fixes are merged.
+
+### Keeping post-hoc eval checks in step with the gate
+
+Eval code checks that "re-measure the gate's rule after the fact" (K1/K3 in `~/.hermes/evals/bin/eval_kchecks.py`)
+drift silently every time the gate gets a false-positive fix round: the gate gains token/fragment
+matching, `rc=N` exits, "script really ran" conditions, and the eval check keeps the old literal rule.
+The symptom is a parity test (`test_k3_agrees_with_evidence_gate_e2`) failing for weeks, and a weekly
+mismatch rate that mostly measures the old gate's false positives.
+1. Add "run `tests/test_eval_kchecks.py`" to every gate fix card's acceptance. A gate change that
+   breaks eval parity is not finished.
+2. When parity breaks, decide which side is right before touching code. Build a minimal
+   case plus a control that differs only in the disputed feature (e.g. `echo a # expect: 0 && echo b`
+   vs `echo a && echo b` — `#` starts a shell comment, so the gate's pass is correct). Only a
+   gate pass on the control would be a fail-open bug.
+3. Fix the eval side by loading the gate's own functions, never by copying them:
+   `evallib.load_gate_rules()` exposes them by `getattr(mod, "_name", None)`, and the check falls back
+   to the old rule when a name is missing. Load the matcher, the exit reader, and the record builder
+   together (`_item_cands`, `_record_exits`, `_exit_masked`, `_record_extras` with the shell cwd =
+   workdir > previous result's `cwd`). A matcher without the record fields (`rcs`, `xcmd`, segments)
+   is only half the parity.
+4. Measure the definition change before shipping it. Run the check over the whole history
+   into a separate `--out <backup>/before|after` folder (never the live `b/`). Count flips by direction,
+   bucket fail→pass by matching stage, and diff every other check (only derived cross-tables such as
+   K7 may move). Open each pass→fail row's session yourself: a mention inside a heredoc doc write is
+   not a run.
+5. Recompute only the current report-week windows in the live `b/k_checks.jsonl` (`--day`, same-window
+   rows are replaced), after copying the file. Leave earlier weeks as reported. Write the definition break into the eval
+   design doc's check table and the status memo ("W<n> 이전 수치와 직접 비교 금지"), so the next weekly
+   report is not read as a sudden improvement.
 
 ## Skill routing: recommend → use → self-improve
 

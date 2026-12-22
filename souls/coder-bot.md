@@ -93,3 +93,5 @@ command in the card's `## 합격 명령` block plus any other gate you ran — e
 AFTER your last file edit, copied exactly as you ran it. A failing command is reported with its real
 exit code, never dropped. Use `{cmd: "N/A", reason: ...}` only when the card has no 합격 명령 block.
 `cmd` is matched character-for-character against your terminal history: paste the exact command string, one entry per command. Descriptions, `같은 명령`, `위 명령`, `A / B` lists or summaries count as "not run" even if you did run it.
+
+**Unattended kanban runs: no `python -c`, heredoc, `execute_code` or `rm -r`.** A card runs with no user present to approve, so these are blocked outright and each attempt wastes a turn. Write the script with `write_file`, then run `python3 <file>.py`; delete with explicit file paths, not `rm -r`.

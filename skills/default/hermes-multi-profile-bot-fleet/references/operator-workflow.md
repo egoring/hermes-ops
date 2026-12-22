@@ -23,6 +23,34 @@ The memo is a claim list, not state. Before doing any of its next steps:
    gate (leak scan) for anything pending a push, then ask ONCE with the exact commands. On
    "진행해줘", execute, verify (`git status -sb` == origin), and update the memo row again.
 
+## Handing off to a new session ("새 세션으로 진행하기 위한 순서", "오래된 세션 옮겨야 돼?")
+
+Decide per session, from numbers, whether a move is needed:
+- `~/.hermes/scripts/session_bloat_watch.py --dry-run --no-discord` lists open sessions over the
+  threshold (calls, avg k tokens per call). Its average is cumulative from session start, so it
+  lags any compaction change — don't read it as "compaction failed".
+- Check which profiles have `compression.idle_compact_after_seconds` (grep each `config.yaml`,
+  incl. default). A profile with it doesn't need thread moves; prove the effect with
+  `~/.hermes/scripts/perf_review.py --dry-run` (resume-after-idle context median, compaction count).
+  The default profile (desktop operator chat) without it only compacts at the context ceiling, so
+  recommend a new chat at a topic change rather than a config edit (desktop chat runs inside the
+  gateway, so a config change may need a restart).
+
+Operator-side steps before telling the user to switch:
+1. Repos clean and equal to origin (`git status -sb` per repo); push or list anything pending.
+2. Check the first real run of every cron enabled in this session: read the newest file in
+   `profiles/<bot>/cron/output/<job id>/` and the artifact it should create. `last_status: ok`
+   hides skip paths that exit 0 (`LOCKED`, `STOP`); fix and document before handing off, or the
+   new session inherits a silently dead job.
+3. Back up the local-only memo, then prepend a dated `## 0. 새 세션 시작점 (<date time> 기준, 이 절이 최신)`
+   block above the stale sections: one line naming the closed session and saying older sections
+   are dated; a state table `항목 | 지금 상태 | 확인 방법` (repos, crons with next run, spend,
+   recent decisions); a date-ordered to-do table `날짜 | 할 일 | 누가` incl. pending approvals and
+   skipped questions. Append the usual log row too. Don't rewrite the whole memo.
+4. Reply with one table `# | 할 일 | 누가 | 상태`: your rows ✅ done, the user's rows = stop using
+   this chat (no deletion needed), open a new chat in the Hermes app, type the exact resume phrase
+   (`~/hermes-ops/docs/00_현황.md 읽고 이어서`), and what the new session checks first.
+
 ## Operator vs bot work split — acting on bot tasks
 
 The reviewer bot also unblocks and re-scopes tasks on its own. Before the operator acts on a blocked task, read the events and comments that came after the block: `hermes kanban --board <b> show <id>`, or `task_events` with `id >` the block event's id. It may already be unblocked and running under a new comment that overrides the body (e.g. "write a draft, not the file"). If the operator acted anyway, report the overlap and reconcile the two outputs; do not re-run `unblock`.
@@ -220,6 +248,33 @@ path list as the only scope.
 5. Re-check free space, that the protected dirs it names are intact, and the remaining matches.
 6. Post the numbers as a card comment, then `hermes kanban --board <b> complete <id> --summary
    …` (complete works from `blocked`).
+
+## Log audit ("전체적으로 로그 점검")
+
+1. Sweep: `python3 <skill>/scripts/log_audit.py <since-date>` covers `~/.hermes/logs/*.log`, every
+   `profiles/*/logs/*.log` and `~/Library/Logs/hermes-hub-*.log`. The main `gateway.log` holds INFO
+   and almost no ERRORs; per-bot Discord errors live in `profiles/<bot>/logs/gateway.log`.
+2. Resolve each group before classifying it (see the SKILL.md rule on warning wording):
+   - Discord `Fatal discord adapter error … health_stale`: open the profile gateway.log after it
+     and find `✓ discord reconnected` (normally within seconds). Tracebacks at the same minute with
+     `_resolve_host`/`ws_connect` are the same network blip.
+   - kanban notifier `no parent_chat_id anchor`: grep the same task ids for `woke agent`; if woken,
+     read the thread itself to confirm the user saw it (Discord REST `GET
+     /channels/<thread>/messages?limit=100` with the token loaded by `~/.hermes/scripts/_notify.py`
+     `_token()`, never printed).
+   - Kanban crashes: `kanban dispatcher [<board>]: … crashed=N` lines with N>0, then the card's runs.
+   - Hub: summarizer `runs` table in the api pod DB (status counts for 7 days), not just Error pods;
+     `hermes-hub-agent.log` writes only on errors, so a stale mtime is not an outage — curl health.
+   - Services: `launchctl list | grep -i hermes` (PID present = running; the middle column is the
+     LAST exit code) and `docker ps` for the Langfuse containers' health.
+3. Efficiency findings hide in WARNING noise. Count the implementer's refused tool calls from
+   `state.db` (`role='tool'` content containing `BLOCKED: Command flagged` / `BLOCKED: execute_code`)
+   and bucket by the reason in parentheses, as a share of its assistant calls. Kanban cards run with
+   no user to approve, so `python -c`, heredoc, `execute_code` and `rm -r` are refused every time and
+   each refusal costs a turn; the fix is one SOUL line telling the worker to `write_file` the script
+   and run `python3 <file>.py` (SOUL edit gate applies), then re-count at the next metrics check.
+4. Report: "손볼 것" (measured, with fix and its gate) / "선택 사항" / "정상 또는 무시" table with
+   the resolving evidence per row; log the pass in the handoff memo.
 
 ## Cron cleanup ("쓸데없는 크론 삭제")
 

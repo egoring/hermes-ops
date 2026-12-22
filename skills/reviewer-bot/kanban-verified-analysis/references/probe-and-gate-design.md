@@ -116,6 +116,34 @@ is created.
   sha256. Keep survey summaries you will diff later in the project docs (or copy them there)
   rather than only in scratch.
 
+## Continuation (homotopy) probes: freeze the part you shrink and pin both ends
+- To test "the hard cut failed because of a bad start", shrink the removed component by a multiplier S → 0 in stages, re-fitting the rest at each stage, then drop it and run the same final budget as the hard-cut arm.
+- Freeze the shrinking component's own parameters (stop-gradient or update mask). Otherwise the optimiser grows its weights by 1/S and cancels the multiplier, so the probe silently never removes anything.
+- Pre-register three manipulation checks before launching arms: S = 1 with 0 steps reproduces the start's official value; the frozen block is bitwise unchanged after a stage while the rest moved (max|Δ| > 0); S = 0 then drop equals the hard-cut start (byte-identical or Δ < tolerance). Any failure → "unverified", not "closed".
+- Also record each stage's official value: a big jump at the very first, mildest stage already shows the remaining parts cannot carry the removed share, without waiting for the end.
+
+## Compare methods at equal total budget, and state interpretations against the do-nothing baseline
+- Before writing "method B ended slightly lower than A", match total iterations/compute (B's staged steps + final steps vs A's steps at the same count). Unequal budgets can reverse the sign: a staged arm "0.1 lower at its end" was 1.6 worse at matched total steps.
+- Before claiming a component "could not absorb / compensate" a removal, measure the uncompensated reference (apply the change with no re-fit). Re-fit taking 299 → 16.6 absorbed ~95%; the honest statement is "absorbs most, but converges to the same floor", not "fails to absorb".
+- Asymptote extrapolations from one run differ by model (power-law fit vs successive-ratio): quote both as [추정] and close a path only if the more optimistic one still misses the gate.
+
+## Count candidates statically before launching a local-edit probe on a heavily optimised artifact
+- Before a card that searches for rewrite sites in an artifact many people have already optimised (a public-lineage circuit, a tuned kernel), count the candidate sites yourself with a parse of the file: e.g. unconditional vs conditional gate split per region, same-signature neighbour pairs and the number of blocking ops between them. That takes seconds and costs no worker cycle.
+- If the count is 0 or tiny, close the idea without a card, or narrow the card to the region the count points at. Why: two consecutive probe cards each spent a full worker+review cycle to report "0 eligible sites", and a one-minute scan reproduced both verdicts (every neighbour pair had ≥ 7 blockers; the excess sat entirely in conditional fix-ups, which neither rewrite targeted).
+- Put the static count and its script in the card body as the expected reproduction value, so the worker's first step confirms it instead of rediscovering it.
+
+## Gate a from-scratch redesign on what independent from-scratch attempts achieved
+- Before promising a multi-day "rebuild the structure ourselves" plan, look up public independent attempts at the same component (READMEs, dataset descriptions) and compare their ratio-to-baseline with the lineage you must beat. If they sit far below it (×5–×13 vs ×80), a from-scratch design starts far behind and cannot catch up within the deadline; say so before spending the day.
+- Check where the algorithm-level description of the incumbent lives. If it exists only in source code and the project policy allows reading descriptions only, the model stage cannot be built: stop and ask the user to choose between reading licensed source for understanding (credited, no copying) and closing the path. Do not substitute guesses about the incumbent's algorithm.
+- Before proposing a lever that trades correctness for cost (smaller decoding radius, truncated range), compute the test distribution's tail from the verifier's own definition and convert it to expected failures per scoring run (tail × N). A tail of a few percent at the edge closes the lever immediately.
+- Before deep-reading a public source bundle to learn the incumbent's algorithm, prove it is the incumbent's ancestor: build it and compare width, op count and per-shot cost with the incumbent (a same-community bundle built 29% costlier and held none of the incumbent's levers). Lineage-tracing recipe for verifier-scored comps: `project-competition-lifecycle` → `references/verifier-scored-optimization.md`, "Redesigning a task".
+- When a closed gate leaves one cheap unexplored check (e.g. the incumbent's true lineage source), name it with its cost and value instead of a flat "not worth it"; this user often picks it, and the check can change the frame.
+
+## Reviewer re-measurement hygiene
+- The terminal tool keeps cwd and env across calls. Run project env scripts that rewrite HOME/TMPDIR/thread vars inside a subshell — `( source tools/<env>.sh; <cmd> )` — and use absolute output paths; sourcing them at top level silently redirects every later command's `~` and scratch paths.
+- Write probe and download outputs to the explicit profile scratch path, never to `$TMPDIR`: the terminal tool's `$TMPDIR` can point at the system temp dir rather than the profile scratch, so files land where pruning and cleanup rules do not reach.
+- Use the project's own interpreter/venv for official evaluators (the system python may lack the scorer's compiled deps); a fast exit with an import error is a tooling failure, not a result.
+
 ## Before re-surveying public material, diff instead of re-reading
 - Fan out one subagent per task area, give each the previous summary path and the exact
   notebooks updated since the last survey (by lastRunTime), and ask for "what is NEW" plus any

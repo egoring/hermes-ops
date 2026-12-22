@@ -156,6 +156,8 @@ Part of "pre-verify the premise before assigning" (SKILL.md, Writing cards).
 
 ## Throwaway feasibility probe
 
+- **Run the card's stage-0 positive control yourself before issuing it when it takes minutes.** Evaluate the starting artifact with the exact construction the card prescribes, and print every metric the gates use, not only the one the control names. A control the coder can run in 30 s exposed two spec defects at once: a tolerance set without measuring the precision ladder, and a gate metric that the stage's model leaves undefined. Each cost a block-and-unblock round. Fix a tolerance only after printing the convergence ladder that justifies it.
+
 - **For a small, well-defined rule, run a throwaway feasibility probe in your own scratch first**
   (a wrapper around the live artifact, never a repo edit) and set the card's thresholds below the
   probe's result on a DIFFERENT seeded seed list, reporting zero intersection. The probe also
