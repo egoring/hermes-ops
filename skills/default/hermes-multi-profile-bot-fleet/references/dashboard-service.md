@@ -482,3 +482,15 @@ Rules for any separate app that reads Hermes state:
   on a different machine than the Hermes data, the host reader must listen on the LAN and the
   security section (token, firewall, allowed IPs) must be redesigned — say so, don't silently
   keep the single-host assumptions.
+- Summarizer health: read `runs` in the api pod's `/data/hub.db` (`kubectl exec deploy/api -- python`
+  with sqlite3), not only Error pods (failedJobsHistoryLimit hides older ones). `ReadTimeout` there
+  came from the skills step calling host-agent `/v1/skills` (25s+ under load) with a 30s limit and
+  turned the whole run `failed`; the skills step now has its own 90s limit and fails as `partial`.
+  Ship a summarizer-only fix with `docker build --target summarizer` + `kubectl set image
+  cronjob/summarizer summarizer=hub-summarizer:<sha>`, then `make summarize-dry` (no LLM calls).
+  Wrap any optional batch step (skills after threads) in its own try so its failure leaves the
+  already-saved work as `partial`; a `failed` run makes the CronJob retry and redo paid work.
+- Hub log noise that is not a fault: `hermes-hub-portforward.log` `error copying ... 127.0.0.1:3300`
+  lines are browser connections closing; Tracebacks in `hermes-hub-notify.log` are quoted bodies of
+  cron-failure alerts it relayed; `hermes-hub-agent.log` only writes on errors, so an old mtime with
+  `/api/health` 200 is healthy.

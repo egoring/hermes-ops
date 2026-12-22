@@ -10,7 +10,7 @@
 <tr>
 <td valign="top">
 <b>🧠 reviewer</b><br>
-<sub>Opus 5.5 | kanban 왕복</sub><br><br>
+<sub>Opus 5.6 | kanban 왕복</sub><br><br>
 ✅ 하는 일: 설계, 리뷰, 어려운 버그<br>
 📦 내놓는 것: 설계 카드, 리뷰 결과<br>
 ↪️ 넘길 때: 반려 2회 넘으면 재설계<br>
@@ -20,7 +20,7 @@
 </td>
 <td valign="top">
 <b>🛠️ coder</b><br>
-<sub>Sonnet 5.5 | kanban 왕복</sub><br><br>
+<sub>Sonnet 5.6 | kanban 왕복</sub><br><br>
 ✅ 하는 일: 구현, 테스트<br>
 📦 내놓는 것: 구현과 실행 증거<br>
 ↪️ 넘길 때: 막히면 reviewer에게<br>
@@ -42,7 +42,7 @@
 </td>
 <td valign="top">
 <b>🙋‍♂️ helper</b><br>
-<sub>Sonnet 5.5 | 보조</sub><br><br>
+<sub>Sonnet 5.6 | 보조</sub><br><br>
 ✅ 하는 일: 짧은 질문, 잡일 카드<br>
 📦 내놓는 것: 짧은 답, 파일 정리<br>
 ↪️ 넘길 때: coder나 reviewer에게<br>

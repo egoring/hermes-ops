@@ -9,6 +9,7 @@
 - Going public (private → public)
 - Mirroring the ops docs to a Notion page
 - Plain-language system map ("쉽게 그림으로 설명")
+- README around the core ("핵심 위주로 메인에 정리")
 - Filing upstream bug reports from ops findings
 - Including skills and SOUL.md
 - Updating the docs after an ops change
@@ -49,10 +50,14 @@ Record a baseline row before changing rules so the effect is measurable.
 
 ## Notify-subscription cleanup
 
-Repeated gateway warnings `has no parent_chat_id anchor` come from notify subscriptions on long-
-finished tasks. Back up `hermes kanban --board <b> notify-list --json`, then for every sub whose
-task is `done`/`archived` run `notify-unsubscribe <task> --platform <p> --chat-id <c>
-[--thread-id <t>]`; keep subscriptions on open tasks. Re-run `notify-list` to confirm.
+Gateway warnings `has no parent_chat_id anchor` are logged once per subscription row per gateway
+process, for finished AND open tasks: rows a bot made with the CLI `notify-subscribe` (metadata has
+`guild_id`, no `parent_chat_id`) all carry it, while rows made by `kanban_create` in a thread have
+the anchor. The warning does not mean the user lost the notice — grep the same task ids for
+`woke agent` and read the thread before calling it a fault. Cleanup is hygiene only: back up
+`hermes kanban --board <b> notify-list --json`, then for every sub whose task is `done`/`archived`
+run `notify-unsubscribe <task> --platform <p> --chat-id <c> [--thread-id <t>]`; keep subscriptions
+on open tasks. Re-run `notify-list` to confirm.
 
 ## Publishing to GitHub without leaking identity
 
@@ -116,9 +121,8 @@ broken refs, scripts run, README/LICENSE). Then:
    private keys by header (`-----BEGIN [A-Z ]*PRIVATE KEY-----`), never the words "private key"
    under `re.I`, or prose about keys trips it. Don't deny-list the public GitHub handle — it is
    already in the repo URL and belongs in LICENSE.
-4. README for strangers: one-paragraph what/why, an English summary line, "not a drop-in
-   template — values verified on one setup at <version>", a "read these first" table. Add a
-   LICENSE (MIT unless the user says otherwise).
+4. README for strangers: follow "README around the core" below (operating flow first, no
+   disclaimer filler). Add a LICENSE (MIT unless the user says otherwise).
 5. Author identity is the user's choice — offer the noreply address
    (`gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'`) but switch to the real
    email when asked (it links commits to the profile's contribution graph; mention it is
@@ -205,7 +209,8 @@ the deliverable is ONE page, `docs/00_시스템지도.md`, linked as the first r
    "준비 중" with its decision id; say where results really arrive today.
 2. Shape: a one-line summary, a mermaid flowchart (user → chat channels → one gateway with the
    bots → kanban card loop; cron → alert channel → user), a sequence diagram of one card's life
-   (create → work → review request → reject ≤2 / approve → result; "ship/restart = user"), then
+   (create → work → review request → reject ≤2 / approve → optional fable final check → result;
+"ship/restart = user"; fable drawn outside the loop), then
    small tables: bot | model | does | does not; guard | bot | mistake it stops | status;
    where alerts land; which doc to open for what. Emoji per node, short Korean labels.
 3. Render before committing: extract each mermaid block to `.mmd` and run
@@ -223,6 +228,111 @@ the deliverable is ONE page, `docs/00_시스템지도.md`, linked as the first r
    parent's top callout ("🗺️ 처음이면 <mention-page …>시스템 지도</mention-page>부터") via `update_content`.
    Record the child page id in the memo. From then on, avoid full-page replaces of the parent,
    because they may drop the child page.
+
+## README around the core ("핵심 위주로 메인에 정리")
+
+The user's meaning of "메인에 핵심만 요약해서 깔끔하게": the front page summarizes **how the
+operation runs** (stages, who does what, principles) in short rows. It is neither a doc index
+with maintainer procedures nor a bare teaser. Both failure modes were rejected:
+too sparse ("핵심 4 bullets + 결과 숫자 표 + 4-row doc table" read as "메인에 아무 내용이 없다")
+and too detailed (D-row refs, effort levels, a 6-row lessons table, disclaimers).
+
+Accepted shape (~70 lines; detail lives in table cells, not in `###` subsections with bullets —
+a 111-line version with seven subsections was sent back as "좀 깔끔하게만"), in order:
+1. Title, one-line Korean intro, one English summary line. Nothing else above the first section.
+2. `## 역할` (user later asked for it "상세하게"; current accepted shape): TWO tables with one row per bot —
+   봇 | 구분 | 모델(추론) | 맡는 때 | 하지 않는 일, then 봇 | 하는 일 | 넘길 때 | 지키는 장치 — with facts taken from each
+   live SOUL (escalation lines, role-guard limits, helper's exact-path commit rule) and guard modes from
+   `cache/guards/*.mode`. Cells are short noun phrases that fit one line at 1280 px ("설계, 리뷰, 어려운 버그",
+   "role-guard (막기)"), never sentences: a sentence-cell version was sent back with "정리만 잘되면".
+   Screenshot the pushed page at 1280 px and shorten any cell that wraps. Current shape (user chose it
+   for "더 직관적으로"): a 2×2 HTML `<table>` of bot cards, each `<td>` = `<b>emoji name</b><br><sub>model |
+   position</sub>` + four lines ✅ 하는 일 / 🚫 하지 않는 일 / ↪️ 넘길 때 / 🛡️ 장치, a `<sub>` legend below. GitHub CSS
+   sets tables to `width: max-content`, so `width="100%"`/`<td width>` do nothing; widen with a spacer
+   `<img width="380" height="1" alt="">` as the last line of each cell (2×380 + padding fits the 846 px
+   column without a scrollbar). Preview before pushing: `gh api -X POST /markdown -f mode=gfm -F text=@README.md`,
+   wrap in github-markdown-css, open as file:// at 1280 px. Do not transpose it (items as rows, bots as columns): GitHub gives the label
+   column ~50 px and Korean labels wrap one syllable per line. Then a short sentence block. Older shape:
+   구분 (왕복 / 독립 점검 / 보조) | 봇 (모델) | 맡는 일 | 하지 않는 일, then ONE sentence
+   (the final checker is a different model so it shares no design assumptions; neither approval nor
+   its pass is a decision; only the user decides). No "…은 왕복 밖에 둔다" sentence — removed as filler.
+   Name every bot by ROLE on the front page: the final checker is `🔎 auditor (Fable 5.2)`, with
+   "(봇 이름 `fable-bot`)" once in the sentence so it links to the docs. The other bots are role
+   names, so a model name there reads as an unexplained outlier. Rename only the README display —
+   profile, Discord name, SOUL and `docs/` keep `fable-bot` (renaming them touches board
+   assignment, notifications, cron and guard config for a cosmetic gain).
+3. `## 운영 흐름`: the diagram (user request → `subgraph` "kanban 왕복" reviewer 설계 → coder 구현 →
+   reviewer 리뷰 with a back edge "반려 최대 2회" → **auditor 최종점검 outside the box** → 사용자 결정,
+   plus a dotted "점검 생략" edge), then ONE 5-row table 단계 | 담당 | 하는 일 | 규칙 (설계, 구현,
+   리뷰, 최종점검, 결정), then one short paragraph for the 🔴/🟡/🟢 grades and which small requests
+   skip cards.
+4. `## 알림`: 2-row table (card results → the Discord thread that ordered the card; cron watch and
+   cost reports → #알림, token-free).
+5. `## 운영 원칙`: 3 one-line bullets (check code over rule prose, warn-then-enforce, short skill bodies).
+6. `## 문서`: 4–5 linked rows (`[`docs/00_…`](docs/00_…)`), incl. `07_최종점검`. Then License.
+- Reject cap is **2 rounds** (reviewer/coder SOUL `max 2 rounds`, `[round N/2]`). A project
+  AGENTS.md may override it (the the remote platform common AGENTS.md says 3). Read the live SOUL before writing
+  the cap — `docs/` and earlier READMEs drifted, and "fixing" from a stale doc published a wrong value.
+
+Rules:
+- **Never draw fable as a peer inside the loop or the gateway box.** Operationally it is an
+  independent final check assigned after approval; it writes no code, requests no review, decides
+  nothing.
+- Cut filler: no "not a drop-in template" disclaimer, no snapshot-copy warning (it lives in
+  runbook R13), no "괄호의 D 번호는…" notes, no prose repeating what the diagram shows.
+- Take flow facts (stage owners, fable's boundaries) from `docs/01_운영구조.md` §5 and
+  `docs/07_최종점검.md`, but the reject cap from the live SOUL — docs and older READMEs drifted.
+- Numbers on the front page only if already in published docs; when citing work not yet recorded,
+  add the D-row to `05` first (decision | reason with numbers | rejected alternatives). Before
+  quoting a D-row, grep for its follow-up (`D<n>-결과`, a later superseding row) — an "inconclusive,
+  re-run planned" row may have a published result that reverses it.
+- Move maintainer-only procedure (sync commands, local list files) to a runbook R-section; fix
+  stale counts while moving. Check published links against `git ls-files` — links to git-ignored
+  design docs are dead on GitHub.
+- If "핵심" is still ambiguous, lead with the operating flow and name the other reading (e.g. the
+  timeline of how the ops evolved) as a [추정] line, instead of cutting sections again.
+
+Diagram on GitHub: a wide `flowchart LR` with six nodes in a row is scaled down to fit the
+column (seen at ~640×180 px, labels unreadable) even though mermaid-cli renders it fine. Plain
+`flowchart TB` with the loop's nodes wired individually stacks them into one tall column. The
+shape that reads well: `flowchart TB` outer, `subgraph LOOP["📋 kanban 왕복"]` with
+`direction LR` inside (설계 → 구현 → 리뷰, back edge 반려), and edges attached to the SUBGRAPH
+(`U --> LOOP`, `LOOP -->|승인| F`, `LOOP -.->|점검 생략| D`) — that keeps the loop as one row
+and the check/decision below it (~640×530 px). Break two-word labels with `<br/>`
+(`"🔎 auditor<br/>최종점검"`), or GitHub wraps mid-word ("최종점/검"). Check the pushed page
+itself: open the repo in `browser_exec`, scroll to the heading, screenshot, and read the iframe
+size via `document.querySelector('article.markdown-body iframe').offsetWidth/offsetHeight`. The
+repo page can serve the previous render for a few seconds after push; reload the
+`/blob/main/README.md` view if the old diagram shows.
+
+"최종점검해줘" on the README/docs = a read-only check you do yourself (fable-bot is for
+submit/deploy decisions), reported as 항목 | 결과 | 근거 plus a short 고칠 것 list (ask before fixing):
+linked files exist; bot models match each profile `config.yaml`; flow rules match the live SOUL /
+`01` §5 / `07`; `git grep` the public docs for stale current-state values; `gitleaks git` over full
+history + `sync_skills.py --check`; style counts (`**`, `·`, `→`); GitHub rendering of tables and
+the diagram via the browser.
+
+"전체적으로도 한번 봐줘" on the repo = the same read-only pass over every tracked `.md` (script it
+in `execute_code` over `git ls-files`), reported as 고칠 것 (위치 | 문제 | 고치는 방법) + 이상 없음
+table, then ask before fixing. Beyond the README checks, look for:
+- Relative markdown links that don't resolve, AND backtick mentions of local-only docs
+  (`09_`…`13_`, `00_현황`, `변경이력`) used as a source — readers can't open them; add "(로컬 전용)"
+  and point at the public D-row instead.
+- Runbook steps built around a workaround for an upstream bug: `gh issue view <n> -R
+  NousResearch/hermes-agent --json state,stateReason,comments` for every issue the docs cite, and
+  re-check the live value the step tests (e.g. `grep -c osascript <gateway plist>`). Once the fix
+  shipped, a "must be 0 / restore the old backup" step would revert the fix — flag it first, as ⚠️.
+- Cross-bot claims gone stale after a model swap ("same family as helper-bot"), while the value
+  itself (e.g. the hub summarizer model in its source/deploy yaml) may still be right — verify
+  both against live config before calling it wrong.
+- Historical rows (superseded D-rows, dated verification records naming an older model) are not
+  stale; leave them.
+
+Procedure per rewrite: `read_file` the whole README first (write_file refuses an overwrite it
+hasn't fully seen) → write → render the mermaid (recipe in the system-map section) and inspect
+with vision → staged-diff gate → commit with a plain Korean subject → push (the user approved
+README iterations as one task; ask once at the start since the repo is PUBLIC) → verify with
+`gh api repos/<o>/<r>/readme --jq .size` and `git log -1 origin/main` → show the PNG via `MEDIA:`.
 
 ## Filing upstream bug reports from ops findings
 
@@ -335,6 +445,11 @@ cron/hook checks → `03` runbook (R-section), new baselines → `04`, the choic
 alternatives → `05` D-row, local `변경이력`. Present that table, then sync → gate (exit 0) →
 docs → gate again → commit + push. Check `gh repo view --json visibility` before writing and say
 in the report when the repo is PUBLIC, since every new doc line ships.
+When a planned component goes live (a cron registered, a gate passed), grep the published docs for
+its "not yet" wording before writing the D-row (`git ls-files '*.md' | xargs grep -nE '활성화 전|등록은 0|
+미보정|준비 중'`). A section header that still says "not active" contradicts the new D-row on the same
+page. Keep code living outside any repo (e.g. `~/.hermes/evals/`) out of the push; name its backup
+path in the report instead, because that path is its only rollback.
 
 Bot SOUL.md edits: back up first; the write raises a desktop approval prompt that can time out
 ("silence is not consent" block) — don't retry on your own; retry only when the user asks to re-show

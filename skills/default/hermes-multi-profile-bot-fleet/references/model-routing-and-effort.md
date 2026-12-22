@@ -5,6 +5,7 @@ Moved verbatim from SKILL.md. Read when choosing models/effort per bot or task, 
 ## Contents
 
 - Model choice: mixed fleet beats one big model
+- Spending spare API credits ("API 크레딧 활용")
 
 ## Model choice: mixed fleet beats one big model
 
@@ -119,7 +120,13 @@ remove the failed default copy, then test with `hermes -p <bot> cron run
 to fix it: two connections on one token knock each other off.
 A `--script` job runs under launchd's minimal PATH: call `hermes` by absolute path
 (`shutil.which("hermes") or ~/.hermes/hermes-agent/.hermes/bin/hermes`) and test the script with
-`env -i HOME=$HOME PATH=/usr/bin:/bin python3 <script>` before scheduling. For a timed A/B
+`env -i HOME=$HOME PATH=/usr/bin:/bin python3 <script>` before scheduling. A script started by
+the gateway also inherits the gateway's `PYTHONPATH`, which points at the gateway runtime's own
+site-packages (a different Python minor). A script that execs another venv's python then imports
+compiled packages built for the wrong interpreter and dies with `ImportError` (e.g.
+`pydantic_core … ArgsKwargs`) — only on code paths that import them, so the job fails
+intermittently. Put `unset PYTHONPATH` before the interpreter line in every such script, and
+diagnose by running the same command with and without `env -u PYTHONPATH`.
 For a timed A/B (effort, model), freeze the baseline window's numbers into the script at start — `insights
 --days 7` run on the judgment day only covers the trial week. One-shot schedule = ISO timestamp
 (`hermes cron create "2026-11-27T10:30:00" …`).
@@ -148,3 +155,35 @@ trial anyway, so the timed trial can often stay as is — say so.
 Monitoring/usage reports should be `no_agent` scripts (zero tokens, deterministic);
 put a job on the cheap bot's profile with a model only when its output needs interpretation or
 summarizing.
+
+## Spending spare API credits ("API 크레딧 활용")
+
+The bots run on the Claude subscription (Claude Code OAuth), so monthly API credits reach only
+the components that hold an API key: the separate eval key (`~/.hermes/evals/.env`) and anything
+else you find. The user does not want them spent on competition work. Procedure:
+1. Inventory key holders by variable NAME only (profile `.env`s, `evals/.env`, hub k8s secrets)
+   and prove each key live with the free `POST /v1/messages/count_tokens` (print status and error
+   type, never the key). A 401 key silently turns every eval job into a no-op — monthly eval spend
+   of $0 in the weekly report is the symptom. New key: open the exact file for the user to paste
+   into (never via chat), then re-run the live check.
+2. Before proposing a paid experiment, grep the decision doc for a follow-up row (`D<n>-결과`) and
+   list the eval results dir (`~/.hermes/evals/<kind>/results/`) — a D-row that says "inconclusive,
+   re-run planned" may already have its result and an applied setting.
+3. Weekly J1/J2 judge submission stays off until calibration passes (`~/.hermes/evals/b/calib/
+   j*_status.json` with `"pass": true`, runbook §12.6). The whole procedure (blind pre-labels,
+   batch runner, truncation check, label-scope fix, adjudication, activation) lives in the
+   `eval-calib-run` skill — load it rather than re-deriving the order here.
+   Price it honestly before asking. The `--dry-run` estimate undercounts Korean J1 prompts by
+   about 1.5×. Expect re-runs too: truncated answers and a rubric variant can each add a batch.
+   A full J1+J2 calibration costs a few tens of dollars, not the first estimate. Once it is
+   enabled, quote the weekly cost from the calibration's real per-request cost: J1 on Opus costs
+   about $0.10 per row × the weekly sample size. That is usually the largest recurring use of the
+   credit.
+   Before promising "I'll run it", check every step has a tool. If a step lacks one, say so and
+   propose building it (subagent, tests first) before spending anything.
+4. Rank uses as: eval/experiments on Batch API (half price) → small quality upgrades (hub
+   summary model) → auth-failure insurance. For insurance, never put the API key in a bot's or the
+   default `.env` (the profile may start billing the key instead of the subscription); add it as a
+   lower-priority credential (`hermes auth add anthropic --type api-key`, `fill_first`) only with a
+   console spend cap and never on the reviewer — pool rotation also fires on 429 rate limits, and
+   reviewer-scale traffic would drain the month's credit in hours.

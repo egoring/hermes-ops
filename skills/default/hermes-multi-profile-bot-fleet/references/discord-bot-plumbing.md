@@ -11,6 +11,7 @@
 - "The bot isn't answering" — triage order
 - Rich cards in Discord ("A2UI처럼", "카드 UI")
 - "Bot is typing" is not proof of token spend
+- Did a kanban notification reach the user?
 
 ## Mentions must be the angle-bracket form
 
@@ -308,3 +309,20 @@ logs and process state: a `Turn ended` line with no later `API call #` entries, 
 at 0.0, means nothing is running. Conversely, `API call #N ... in=<big>` lines ARE spend, and
 their input size shows how much history is being resent each turn — a long-lived thread that
 resends a huge prefix every call is the signal to start a fresh thread.
+
+## Did a kanban notification reach the user?
+
+Decide from the delivery chain, never from a warning's wording. The gateway warning `kanban
+notifier: subscription for <task> ... has no parent_chat_id anchor ... it will not be delivered` is
+logged once per subscription row per gateway process (so it clusters at restart minutes) and was
+seen on rows that WERE delivered. Check, in order:
+1. `gateway.log`: `kanban notifier: woke agent for <task> on discord/<thread> ... events={...}` for
+   the same task ids — the wake happened.
+2. The thread itself, read through a bot token (`scripts/discord_thread_read.py <thread_id>
+   [YYYY-MM-DD]`, token never printed): the notifier's status line (`✔ … done`, `👀 … ready for
+   review`) followed within seconds by the bot's reply with a `<@user>` mention.
+   `gateway.log` does not log per-message Discord sends, so a missing "response ready" line there
+   proves nothing.
+3. Only if 1–2 fail, look at the subscription rows (`kanban_notify_subs.delivery_metadata`); a
+   row made by the CLI carries `guild_id` and lacks `parent_chat_id` unless `--parent-chat-id` was
+   passed. A thread's parent channel is in the bot's `sessions.origin_json` (`parent_chat_id`).

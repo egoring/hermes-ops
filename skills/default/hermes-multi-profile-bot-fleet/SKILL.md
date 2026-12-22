@@ -41,7 +41,11 @@ in this file is verified against process state, logs, or the kanban DB instead.
     for that bot also runs on the new model once it is promoted. Prove it from the next session's
     `sessions.model`.
     Telling the user "재시작 필요" for a model switch is the classic slip; re-read this bullet first.
-  - Needs a restart: plugin code, `discord.*` adapter settings, tokens.
+  - Needs a restart: hand-copied plugin code (`plugins-src` → profile `plugins/`), `discord.*`
+    adapter settings, tokens. A catalog plugin updated with `hermes [-p <bot>] plugins update <name>`
+    is hot-reloaded into the running gateway ("Gateway reloaded plugins") — no restart. Every
+    profile has its OWN copy, so run it once per profile (default + each bot), tgz-back up each
+    `plugins/<name>` first, then prove it from the first post-update event (e.g. a new trace).
   - A restart demanded by mistake makes the user wait for idle workers and drop every bot for
     nothing. Details: `references/gateway-ops.md` → Switching one bot's model.
 - Prove every claim from state (PIDs vs file mtimes, logs, `state.db`, kanban DB), never from a
@@ -219,6 +223,10 @@ volume, `$` labelled as estimate); a "0" from one file or one board is the class
 Count log errors "since T" by carrying each line's timestamp forward to the untimestamped
 traceback lines after it (Python loop); `awk '$1" "$2>="T"'` keeps every traceback line ever
 logged because letters sort after digits, which fakes a burst of new errors.
+Never report a fault from a WARNING's own wording ("will not be delivered", "lost", "failed")
+before checking its effect in the same window: the matching success line for the same id
+(`woke agent`, `reconnected`), the bot's reply in `state.db`, or the message in the actual Discord
+thread. Warnings are often logged once per row per process while the real path works.
 
 Keep a running list of questions you asked that the user skipped by moving to a new topic
 (e.g. "pull activation forward?"), AND of deliverables you proposed in answer to a user request
@@ -256,16 +264,22 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Installing/sharing skills, skill-usage markers and measurement, skill size limit / split, plugin usage | `references/skills-management.md` |
 | Proving which rules a bot receives, one-shot behavior tests, approval-gate refusals | `references/verifying-bot-rules.md` |
 | Model/effort routing, final-check bot, token spend, cron model tier, timed A/B trials | `references/model-routing-and-effort.md` |
-| Resuming from a handoff memo ("00_현황.md 읽고 이어서"), acting on blocked/delegated cards, pre-deciding open decisions ("미리 결정할 수 있는지"), keychain/permission popups caused by bot tooling, full health check, optimization check ("최적화 잘 됐는지"), "끝나면 알려줘", outside advice/articles | `references/operator-workflow.md` |
+| Resuming from a handoff memo ("00_현황.md 읽고 이어서"), moving to a new session ("새 세션으로 진행하기 위한 순서", "오래된 세션 옮겨야 돼?"), acting on blocked/delegated cards, pre-deciding open decisions ("미리 결정할 수 있는지"), keychain/permission popups caused by bot tooling, full health check, optimization check ("최적화 잘 됐는지"), "끝나면 알려줘", outside advice/articles | `references/operator-workflow.md` |
 | Where alerts should go ("알림은 여기로", separate chat vs alert channel), adding/moving a cron alert | `references/scheduled-alerts.md` |
 | Guard plugin warn → enforce judgment ("warn 판정") | `agent-change-impact-evaluation` skill → guard procedure; gate pitfalls and the false-positive fix round (label first, row-set replay, warn re-install) in `references/fleet-design-doc.md` |
 | "웹페이지에 수정할 부분", "깃허브 최신화 돼 있어?", "수정한거 전체적으로 다시 확인" after ops changes (GitHub + Notion + hub pages + installed plugins) | `references/ops-repo-publishing.md` → Updating the docs after an ops change |
 | "수치 맞는지 다시 확인", "설계서 다시 정리됐는지 총점검" after a docs push (count basis, stale status headers, decided-but-unbuilt items, fresh plaintext `.env`) | `references/operator-workflow.md` → Re-verifying published numbers and design docs |
 | A guard/gate fix card blocked because a fixed expected count moved | `references/kanban-review-loop.md` → A tightened check "fails" a fixed expected count |
+| Eval K-check parity test fails / K3 "증거↔실행 불일치" looks off after a gate fix | `references/fleet-design-doc.md` → Keeping post-hoc eval checks in step with the gate (decide which side is right with a control case, load gate functions, before/after flip audit, recompute current week only) |
 | Discord bots reply "couldn't connect to the AI model service … /login", or every bot fails at once | `references/discord-bot-plumbing.md` → "The bot isn't answering" step 3 (shared OAuth login) |
 | Hub (127.0.0.1:3300) pages blank / 500 / time out | `references/dashboard-service.md` → probe each hop (agent → api pod → port-forward), host load first |
 | "또 다른 이상 있는지 전체 점검", "쓸데없는 크론 삭제" | `references/operator-workflow.md` → Full health check / Cron cleanup |
+| "전체적으로 로그 점검" | `references/operator-workflow.md` → Log audit; run `scripts/log_audit.py <YYYY-MM-DD>` first |
 | "디스크 정리할만한거 있나", "docker model 안 쓰는거 지우자" | `disk-pressure-log-compression` skill → Phase 0 triage + Model Runner removal; Docker groups and sha-tagged image pruning in `references/gateway-resource-usage.md` |
+| "깃허브 메인에 핵심 위주로 정리" (README rewrite) | `references/ops-repo-publishing.md` → README around the core |
+| "API 크레딧 활용할 방법", new/rotated eval key, eval cron spends $0 | `references/model-routing-and-effort.md` → Spending spare API credits (live key check, look for `D<n>-결과` before re-running, calibration gate) |
+| J1/J2 judge calibration, enabling weekly `eval-judge-submit` | `eval-calib-run` skill (blind pre-labels → batch → truncation check → adjudication → status files → cron) |
+| A no-agent cron script fails with `ImportError` from a compiled package | `references/model-routing-and-effort.md` → cron paragraph (`unset PYTHONPATH`) |
 | "자주 쓰는 스킬", "누가 만든 스킬인지" | `references/skills-management.md` → 자주 쓰는 스킬 / 누가 만든 스킬인지 |
 | "스킬 성능 개선 방향", "새 세션 말고 정리하는 방법" | `references/skills-management.md` → Skill performance review (carry ranking, nudge interval, skill diet, `/compress`) |
 | "근거 있는건 전부 수정" after a status list | fix only items backed by measured evidence (logs, code, counts); leave `[추정]` items untouched and say why; dig to the code-level root cause before patching (a timeout bump is not a fix when a cache is being emptied) |
@@ -353,6 +367,8 @@ Every file below is one level deep; open only the one the task needs.
 - `scripts/doc_invariants.py` — fact-preservation gate for prose rewrites of published docs (code
   spans, numbers, links, heading/table-row counts vs git HEAD); see `references/ops-repo-publishing.md`
   → Rewriting public docs so they read human-written.
+- `scripts/log_audit.py` — read-only fleet log sweep since a date: WARNING/ERROR/Traceback per file,
+  grouped by normalized message with first/last time (see `references/operator-workflow.md` → Log audit).
 
 ### Moved from SKILL.md (read when the task matches)
 

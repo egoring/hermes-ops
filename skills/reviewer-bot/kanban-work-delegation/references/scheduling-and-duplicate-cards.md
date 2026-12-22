@@ -31,10 +31,12 @@
   - At the deadline, leave only a comment.
   - Never split the card into subtasks.
 - A card that blocks twice for real spec questions trips the same detector (limit 2) even though nothing is waiting. When you answer the first block, answer every question the worker will predictably hit next (tool/permission allowances, sibling hard-coded values, file-count expectations), not only the one it raised.
+- This includes the fallback branch of your own steering comments: on a card that has blocked before, never write "if X fails, `kanban_block`". Write "schedule with a HOLD reason (no SCHEDULED_UNTIL) and comment" instead; one fallback block tripped triage and spawned five duplicate children within a minute.
 - If decomposition has already happened:
+  0. Children can start within seconds: `reclaim` any child with a `worker_pid` before archiving, then check `git status` for files it already created.
   1. Confirm the children have no `worker_pid`.
   2. `hermes kanban unlink <child> <root>` for each child: the decomposer makes the children parents of the root, so the root stays `todo` behind them.
-  3. Archive all the children immediately. The root then returns to `ready` by itself, so `unblock` is not needed (it answers "not blocked").
+  3. Archive all the children immediately. The root then returns to `ready` by itself, so `unblock` is not needed (it answers "not blocked"). If the root must not run yet, `schedule` it right away, or the dispatcher claims it.
   4. Put the decisions for the original block reasons in one comment on the root, so the next run continues as a single card.
   5. Check git status (or the file baseline) for anything a child already ran.
 
