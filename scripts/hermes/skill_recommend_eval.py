@@ -46,6 +46,13 @@ CASES = [
     ("reviewer-bot", False, "내가 직접 테스트할수있게 환경도 세팅해줘", None),
     ("reviewer-bot", False, "일단 설계먼저 하고 정해줄건 나중에 한번에 하자", None),
     ("reviewer-bot", True, "[someuser] [kanban] Task t_1 completed. Title: 리뷰", None),
+    # 디스코드 안내 문구를 질문으로 읽지 않는다 (12-24 imessage 오추천)
+    ("reviewer-bot", False, "[Recent channel messages]\n[someuser] 진행상황알려줘\n\n[New message]\n[someuser] 다시시작해줘", None),
+    ("reviewer-bot", False, "[Recent channel messages]\n[someuser] (attachment)\n\n[New message]\n[someuser] 논문 찾아서 정리해줘", "arxiv"),
+    ("reviewer-bot", False, "[someuser] (The user sent a message with no text content)", None),
+    ("reviewer-bot", False, "[someuser] (The user sent a message with no text content)\n\n[Image attached at: /u/.hermes/x/img.png]\n[screenshot]", None),
+    ("reviewer-bot", False, "[someuser] 이거 번역해줘\n\n[Image attached at: /u/.hermes/profiles/x/img.png]\n[screenshot]", None),
+    ("reviewer-bot", True, "imessage 보내줘", "imessage"),          # 진짜 요청은 그대로 추천
 ]
 
 

@@ -53,6 +53,10 @@ These came up while handling review cards from a Discord chat session, alongside
   with every recomputed number. Do not touch the claim; the reviewer run reads the comment and
   completes consistently, and its later completion notice needs only a one-line reply.
 
+- **Do not write a rework scope into the card file while the review run is live.** The run writes its own scope in its rejection comment, usually after a wider search, and the worker then faces two scopes with different counts. Put your findings and source URLs in a comment. After a rejection lands, make the card file point to that comment and drop any earlier draft.
+- **When your pre-check finds follow-up work, create the card before the verdict and name it in the comment on the card under review** ("follow-up already exists: `<id>`; add to it by comment, do not create another"). Link it as a parent of the next stage (demo, deploy) so that stage cannot start first. The review run then adds its findings to that card. Read those comments when the completion notice arrives, because they override the body's counts.
+- **When your comments and the review run's comments on the waiting card disagree, post one settling comment before the card starts.** Name the comment numbers that no longer apply and state the final rule per item. The worker otherwise picks one of two contradicting instructions, and both came from the same reviewer name.
+
 ## Closing a live card with a verdict
 
 - **To close a live card *with* a verdict** (the user ends a verification early and its partial

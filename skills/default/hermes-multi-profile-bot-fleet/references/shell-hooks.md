@@ -72,7 +72,14 @@ Off switch to tell them: delete the `hooks:` block or `hermes -p <p> hooks revok
 - **Strip non-question text before scoring.** Desktop attachments follow `--- Attached Context
   ---`; Discord uploads arrive as `[The user sent a text document: …]` + `[Content of <file>]`
   with the whole body inline; Discord prefixes `[nickname]` and `<@id>` mentions. Scoring a
-  pasted document recommends whatever it mentions.
+  pasted document recommends whatever it mentions. Also strip the labels Hermes adds itself:
+  `[Recent channel messages]`/`[New message]` ("messages" matched `imessage`) and `[Image attached
+  at: …/.hermes/…]` (the path matched `hermes-agent`). Treat a turn whose own line is `(The user
+  sent a message with no text content)` as no question. Removing one label shortens the text and can
+  expose the next one, so replay every stored user turn old-vs-new and read each changed row.
+- **Stored turns do not contain the hook's block.** Count recommendations from the hook log (or the
+  kanban ledger `skill-routing/ledger/{rec,use}.jsonl`), never from `state.db`; match a log line to
+  its message with `q=` = `qhash(message_text(content))`.
 - **Log one line per turn** (platform, profile, ms, candidates) to `~/.hermes/logs/<hook>.log`,
   truncated past ~1 MB — it is the only proof the hook ran on a real Discord turn.
 - Add `--explain "<question>" --profile <p>` that prints tokens and top scores; it makes tuning

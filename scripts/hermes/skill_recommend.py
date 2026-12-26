@@ -122,10 +122,21 @@ def spawn_refresh() -> None:
 
 
 # ---------- 질문 정리·단어 ----------
+# Hermes가 디스코드 메시지에 붙이는 안내 문구. 사용자 말이 아니므로 판정에서 뺀다 (12-24: "messages"가 imessage로 잡혔다)
+CONTEXT_LABELS = re.compile(r"^\[(?:Recent channel messages|New message)\][ \t]*$", re.M)
+# 사진 첨부 안내문: 경로에 든 ".hermes"가 hermes-agent 류로 잡힌다
+IMAGE_NOTE = re.compile(r"\[Image attached at: [^\]\n]*\]|^\[screenshot\][ \t]*$", re.M)
+# 글 없이 파일·사진만 보낸 턴. 질문이 없으니 추천도 하지 않는다 (인용된 "> ..." 줄은 해당 없음)
+EMPTY_MESSAGE = re.compile(r"^(?:\[[^\]\n]{2,32}\][ \t]*)?\(The user sent a message with no text content\)[ \t]*$", re.M)
+
+
 def message_text(msg) -> str:
     if isinstance(msg, list):  # 멀티모달: 텍스트 조각만
         msg = " ".join(p.get("text", "") for p in msg if isinstance(p, dict))
     text = str(msg or "")
+    if EMPTY_MESSAGE.search(text):
+        return ""
+    text = IMAGE_NOTE.sub(" ", CONTEXT_LABELS.sub(" ", text))
     text = text.split("--- Attached Context ---")[0]          # 첨부 문서 제외 (데스크톱)
     text = text.split("[Content of ")[0]                      # 업로드 문서 본문 제외 (디스코드)
     text = re.sub(r"\[The user sent a [^\]]*\]", " ", text)   # 업로드 안내문 제외

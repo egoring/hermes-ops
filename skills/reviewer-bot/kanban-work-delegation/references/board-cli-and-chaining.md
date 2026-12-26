@@ -179,7 +179,9 @@ CLI shape traps (they fail loudly but waste a round-trip each):
   **Add a load rule to every card in a wide parallel wave** (≥ 4 workers that build or crawl): "before a build, Lighthouse or full-sitemap Playwright run, if the 1-minute load in `uptime` exceeds the core count, wait 5 minutes". Sustained load several times the core count makes workers fail to save their sessions, crash and retry, which costs more than the overlap gains; report the live load and the expected slip when you widen the wave.
 - **A self-assigned design-record card is created `--initial-status blocked`, then
   `complete`d at once** — created `ready`, a reviewer worker claims it and may spawn a
-  duplicate implementation card. Recovery: `references/pausing-and-sequencing.md`.
+  duplicate implementation card. Its coder child (`--parent <design>`) stays `todo` until that
+  `complete`, so completing it in the same turn is also what starts the implementation; check
+  `show <child>` → `running` before telling the user the card is under way. Recovery: `references/pausing-and-sequencing.md`.
 - **When a user decision adds prerequisite cards in front of a blocked card**, create them
   and `link <new> <blocked>` **before** `unblock`. The unblocked card then waits in `todo`
   until they finish. Unblocking first lets the dispatcher claim it within seconds and run

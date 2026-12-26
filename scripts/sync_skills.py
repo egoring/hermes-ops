@@ -23,6 +23,7 @@ SKILLS = [
     ("reviewer-bot/kanban-verified-analysis", "profiles/reviewer-bot/skills/software-development/kanban-verified-analysis"),
     ("reviewer-bot/kanban-orchestration", "profiles/reviewer-bot/skills/software-development/kanban-orchestration"),
     ("reviewer-bot/kanban-work-delegation", "profiles/reviewer-bot/skills/software-development/kanban-work-delegation"),
+    ("reviewer-bot/external-agent-prompt", "profiles/reviewer-bot/skills/autonomous-ai-agents/external-agent-prompt"),
     # reviewer-bot/kanban-task-orchestration: 12월 초 curator가 .archive 로 보관해 목록에서 뺐다 (스냅샷도 제거)
     # coder-bot/shared-thread-scope-discipline: 11-04 원본이 .archive 로 보관돼 목록에서 뺐다 (스냅샷도 제거)
 ]
@@ -75,6 +76,8 @@ def _redact(text: str) -> str:
 # 공개 저장소용: 진행 중인 프로젝트 내용이 드러나는 파일은 안내문으로 대체하고, 특정 문구는 일반화한다.
 # 원본(~/.hermes)은 그대로 둔다. 프로젝트 종료 후 WITHHOLD에서 빼면 원문이 올라간다.
 WITHHOLD = {
+    "reviewer-bot/kanban-verified-analysis/references/external-agent-prompts.md":
+        "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
     "reviewer-bot/kanban-work-delegation/references/measuring-what-matters.md":
         "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
 }

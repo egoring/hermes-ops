@@ -8,10 +8,19 @@ Use when a card must be inserted, reordered, held, or re-scoped while other card
 3. Check the result: `for t in ...; do hermes kanban show $t | grep -m1 parents; done`. A child goes from ready to todo when it is linked, which is expected. The claim re-checks parents, so it will not start early.
 4. Tell the user the whole queue order in one line (host: A → B → C).
 
+## Insert work in front of a waiting final check or deploy
+1. Create the new chain and link its last card as a parent of the final check **in the same turn as the user's decision**; otherwise the check starts by itself when its current parent is approved.
+2. Retarget the check: its card file pins a commit/DB/result document, so change that path to the new last deploy, add the new cards to its scope, and comment that the edited file overrides the card body. The body keeps the old target.
+3. Do not let the new work write to a database that a running card is comparing or snapshotting. Run the read-only part now, and give the writing card both parents (the read card and the running deploy).
+4. Confirm with the `task_links` rows of the final check, not only the "Linked" message.
+5. When your pre-check of a handed-off card finds something that should ship in the same deploy, create the follow-up and link it as a parent of the deploy card **while the review is still running**. Approval releases the deploy within a minute or two, which is shorter than writing a spec, and a missed window costs a second deploy card. If the deploy was already claimed, leave it alone: chain follow-up → second deploy behind it and tell the user why there are two.
+6. While the inserted card is still `todo`, small leftovers reported by the finishing cards go onto it as a comment instead of into new cards.
+
 ## A new request extends a card that is running right now
 - Do not widen the running card's scope (no state changes from Discord while a worker is live, and a mid-run scope comment may not reach it). Write the extension as its own spec card and create the coder card with **two parents**: `create ... --parent <spec card> --parent <in-flight card>` (`--parent` is repeatable). It waits in `todo` until the in-flight card is approved, then starts on the approved artifacts.
 - In its body, say which files it inherits from the parent and have it verify them against the parent's MANIFEST before changing anything.
 - Confirm with `kanban show <id>`: `status: todo`, `parents:` lists both.
+- A waiting child starts within seconds of its parent's approval, so check its status before adding scope. If it was claimed only moments ago, commit the updated card file, comment "follow the repo file, criteria now N", and compare the run's `started_at` with the comment time. Tell the user the addition may not have arrived until the hand-off reports all N criteria; if it does not, make the addition its own card.
 
 ## Do not edit a file a running card measures against
 - A running card's gate can count something in a shared doc (e.g. coverage = number of bullets in the screens spec). Adding one bullet there mid-run silently moves its denominator. Put the new content in another doc (or the next version's changelog) and apply it after the card finishes. If you already edited it, restore it byte-identical (compare sha256 with the archived copy) and comment on the card the time window and "re-run the gate, the denominator stays N".

@@ -288,3 +288,4 @@ or a notification looks stale. Always on:
 - `references/protected-files-and-triage.md` — read before any AGENTS.md/SOUL.md/.hermes edit or
   when a card loops between block and triage.
 - `references/closing-out-a-session.md` — read on a wrap-up or handoff request.
+- `references/provider-refusal.md` — read when a worker run dies in ~1 min with a "classifiers flagged this message" output.

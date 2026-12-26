@@ -1,6 +1,11 @@
 # Recovering a board after interrupted workers
 
-Read when the user says the machine went off ("노트북이 꺼져서 작업 끊긴거 확인하고 다시 시작해줘"), when a `crashed` notification arrives, or when a worker reports files it could not delete.
+Read when the user says the machine went off ("노트북이 꺼져서 작업 끊긴거 확인하고 다시 시작해줘"), when a chat turn died with an error and the user asks to continue ("오류때문에 멈췄는데 이어서"), when a `crashed` notification arrives, or when a worker reports files it could not delete.
+
+## A chat turn died with an error ("continue where you stopped")
+- The interrupted turn may have kept working after your last delivered message: tool calls, a delegated subagent, files written to scratch. Before answering, list what changed after the last reply you know was delivered: `ls -lt` the scratch work dir, `git status`, the board's runs ended since then, and `cache/delegation/live/` transcripts.
+- If you find an artifact you never reported (e.g. a finished analysis doc), verify its headline numbers from its own outputs and report THAT as the continuation. Re-sending your previous answer as "the continuation" hides the lost work and leaves it unrecorded in the project log and NOTICE.
+- Also record such a result in the project log promptly: it sits in auto-pruned scratch.
 
 ## Host went off or to sleep
 1. **Tell sleep from shutdown before restarting anything.** `uptime` / `sysctl -n kern.boottime`: an uptime of days means the host slept and every process (dev servers, workers, containers) is probably still alive. `pmset -g log | grep -E 'Sleep  |Wake  '` gives the cause and times (`Low Power Sleep … Charge:1%` = battery ran out; `Wake from Hibernate`).

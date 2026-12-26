@@ -1,6 +1,6 @@
 ---
 name: hermes-multi-profile-bot-fleet
-description: Use for Hermes fleet ops - bots, cron alerts, handoffs.
+description: Use for Hermes fleet ops - bots, models, cron, ops handoffs.
 ---
 
 # Hermes Multi-Profile Bot Fleet
@@ -37,9 +37,15 @@ in this file is verified against process state, logs, or the kanban DB instead.
   (`claude auth status` → `loginExpiresAt`; the credentials file's `expiresAt` is the hourly access token).
 - Before saying "재시작 필요", classify the change:
   - Needs NO restart: SOUL/AGENTS text and `model.default`/`reasoning_effort` in config. New
-    sessions and every kanban worker pick these up at spawn. A card already queued as `todo`
-    for that bot also runs on the new model once it is promoted. Prove it from the next session's
-    `sessions.model`.
+    sessions and every kanban worker pick these up at spawn. A `model.default` change also reaches
+    ALREADY-OPEN Discord threads on their next turn: the gateway reads the profile config every turn
+    and the cached agent's key includes the model, so the agent is rebuilt (one uncached turn).
+    Only a session with a persisted `/model` override keeps its old model — under the multiplexed
+    gateway the pins live in the HOST routing file `~/.hermes/sessions/sessions.json`
+    (`agent:<bot>:discord:thread:<id>:…` → `model_override`); the per-profile
+    `profiles/<bot>/sessions/sessions.json` shows none even while pins are live. SOUL text does NOT follow into
+    open threads. A card already queued as `todo` also runs on the new model once promoted. Prove
+    it from the next turn's `API call #N: model=` line in `agent.log` or `sessions.model`.
     Telling the user "재시작 필요" for a model switch is the classic slip; re-read this bullet first.
   - Needs a restart: hand-copied plugin code (`plugins-src` → profile `plugins/`), `discord.*`
     adapter settings, tokens. A catalog plugin updated with `hermes [-p <bot>] plugins update <name>`
@@ -216,7 +222,9 @@ command's status, so a crashed `tsc`/test run reads as rc=0; run the check unpip
 `set -o pipefail` / `${PIPESTATUS[0]}`, and read its own output for the pass line. Make scripted
 edits to configs/sources with the patch tool or Python `replace` + `assert t.count(old)==1`, not
 `sed -i ''`: a sed pattern that misses (Korean text, YAML quoting) exits 0 and the following
-commit/deploy runs on an unchanged file. When you were wrong
+commit/deploy runs on an unchanged file. Append ops-doc rows that mention the gateway-restart
+command with the patch tool, not `printf >>`: the in-gateway restart guard blocks any shell
+command containing that text, so the whole append is refused. When you were wrong
 earlier in the session, say so plainly in one line and correct it — do not quietly restate.
 Scope a health claim fleet-wide before the first report (every error log, every board, the data
 volume, `$` labelled as estimate); a "0" from one file or one board is the classic false positive.
@@ -240,6 +248,15 @@ For "해야될 것 순서대로" / "남은 진행상황" mid-procedure: one tabl
 끝난 표시`, the user's rows bold with the exact command or Discord message, then a date table for
 later work; say what must not happen meanwhile (no new cards inside a freeze).
 
+The user's top priority is bot output performance and quality, not token cost. For "개선 방향" /
+"더 끌어올리는 방법" questions, rank quality levers measured from the eval weekly report first and put
+cost savings (skill-index trims, review cadence) after them — `references/operator-workflow.md` →
+Quality improvement review. Lead with LIGHT levers (a few plain rule lines in a project AGENTS.md,
+a report template) and keep enforcement (gate warn→enforce, new SOUL mandates) as optional extras:
+the user rejects levers that add forcing machinery as "너무 강제성이 있어서 더 복잡해질거같아".
+When the user declines a proposed rule or config change ("굳이 안바꿔도", "그냥 냅두고"), drop it
+without re-arguing; state in one line the manual step it leaves them (e.g. pin cards by hand).
+
 Name surfaces unambiguously: say "Hermes 앱(Hermes.app)" for the desktop chat app, "맥북" for the
 machine, "게이트웨이" for the launchd process — a bare "데스크톱" makes the user ask whether you mean
 the MacBook. When asking the user to quit/restart something, say what keeps running meanwhile.
@@ -258,10 +275,11 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 
 | Task | Read |
 |---|---|
-| Gateway migrate/restart, `hermes update`, skills vanished after update/curator, making SOUL/AGENTS edits live, switching a bot's model | `references/gateway-ops.md` |
+| Gateway migrate/restart, `hermes update`, skills vanished after update/curator, making SOUL/AGENTS edits live, switching a bot's model, "새 모델(5.x) 나왔는데 확인해줘" / moving the whole fleet to a new model generation | `references/gateway-ops.md` → Switching one bot's model / A new model generation |
 | SOUL vs AGENTS.md layering, switching/adding/moving projects, cross-session leakage | `references/projects-and-agents-md.md` |
 | Adding a bot (new profile), resuming an old Discord session, a session failing every request | `references/bot-profiles-and-sessions.md` |
-| Installing/sharing skills, skill-usage markers and measurement, skill size limit / split, plugin usage | `references/skills-management.md` |
+| Installing/sharing skills, writing a small skill for one bot, skill-usage markers and measurement, skill size limit / split, plugin usage | `references/skills-management.md` |
+| Turning plugins on/off (web, app, per session), "공개 플러그인 목록", weekly plugin recommendation | `references/plugins.md` |
 | Proving which rules a bot receives, one-shot behavior tests, approval-gate refusals | `references/verifying-bot-rules.md` |
 | Model/effort routing, final-check bot, token spend, cron model tier, timed A/B trials | `references/model-routing-and-effort.md` |
 | Resuming from a handoff memo ("00_현황.md 읽고 이어서"), moving to a new session ("새 세션으로 진행하기 위한 순서", "오래된 세션 옮겨야 돼?"), acting on blocked/delegated cards, pre-deciding open decisions ("미리 결정할 수 있는지"), keychain/permission popups caused by bot tooling, full health check, optimization check ("최적화 잘 됐는지"), "끝나면 알려줘", outside advice/articles | `references/operator-workflow.md` |
@@ -272,7 +290,12 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | A guard/gate fix card blocked because a fixed expected count moved | `references/kanban-review-loop.md` → A tightened check "fails" a fixed expected count |
 | Eval K-check parity test fails / K3 "증거↔실행 불일치" looks off after a gate fix | `references/fleet-design-doc.md` → Keeping post-hoc eval checks in step with the gate (decide which side is right with a control case, load gate functions, before/after flip audit, recompute current week only) |
 | Discord bots reply "couldn't connect to the AI model service … /login", or every bot fails at once | `references/discord-bot-plumbing.md` → "The bot isn't answering" step 3 (shared OAuth login) |
+| Discord "Compression aborted: 401 … OAuth access token has been revoked", "해당 세션만 재시작" | `references/gateway-ops.md` → Stale OAuth token in auxiliary calls |
+| One thread refused on a new model ("safety filter refused", cryptanalysis classifier), "해당 스레드만 변경" | `references/gateway-ops.md` → A new model generation step 8 (per-thread pin) |
+| claude-mem "죽어있다" (Mac or Claude Code cloud session), observer "Not logged in" | `references/claude-mem.md` (ask which environment first) |
 | Hub (127.0.0.1:3300) pages blank / 500 / time out | `references/dashboard-service.md` → probe each hop (agent → api pod → port-forward), host load first |
+| "성능·품질 끌어올리는 방법", "더 개선할 방향", "최대한 좋은 아웃풋", "프롬프트 엔지니어링·컨텍스트 관리 넣을 수 있을까" (quality first: read why cards were rejected before proposing) | `references/operator-workflow.md` → Quality improvement review; skill-index/cost items in `references/skills-management.md` → Skill performance review |
+| "5.x로 바뀌면서 SOUL/AGENTS 수정할 거 있나", "5.6 답변이 자주 차단", "이제 5.6 가능한데 변경해도 될까" (replay the refused inputs) | `references/gateway-ops.md` → A new model generation steps 8–9 |
 | "또 다른 이상 있는지 전체 점검", "쓸데없는 크론 삭제" | `references/operator-workflow.md` → Full health check / Cron cleanup |
 | "전체적으로 로그 점검" | `references/operator-workflow.md` → Log audit; run `scripts/log_audit.py <YYYY-MM-DD>` first |
 | "디스크 정리할만한거 있나", "docker model 안 쓰는거 지우자" | `disk-pressure-log-compression` skill → Phase 0 triage + Model Runner removal; Docker groups and sha-tagged image pruning in `references/gateway-resource-usage.md` |

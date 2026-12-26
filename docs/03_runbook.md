@@ -153,12 +153,14 @@ EOF
 | 대시보드 port-forward 감시 | 5분 | `hub_pf_watch.py` | 대시보드 주소가 2회 연속 응답 없으면 port-forward launchd 항목을 재시작하고 알림. 계속 실패하면 1시간마다 다시 시도. 회복도 알림 |
 | 구독 로그인 만료 예고 | 매일 09:10 | `claude_login_watch.py` | `claude auth status`의 로그인 만료가 3일 이내이거나 로그아웃 상태면 멘션. 자격 파일의 `expiresAt`은 몇 시간마다 자동 갱신되는 접근 토큰이라 보지 않는다 |
 | Langfuse 디스크 기록 | 6시간 | Langfuse 폴더의 점검 스크립트 | 볼륨 크기를 CSV에 남기고 경고선을 넘으면 알림(D39) |
+| 플러그인 목록 갱신 | 매일 09:05 | `plugin_list.py` | 성공하면 알림이 없고 실패만 알린다. 결과는 `~/.hermes/plugin-list/index.html`(D46) |
 
 에이전트 cron (토큰 사용):
 
 | 작업 | 주기 | 프로필 | 내용 |
 |---|---|---|---|
 | 규칙 파일 진단 | 월 09:00 | coder-bot (Sonnet) | `claude-md-improver` 스킬로 AGENTS.md·SOUL.md 11개를 점수화해 Discord로 보고. **읽기 전용**이고, 수정은 사용자가 지시한 뒤에 한다. Discord 전송 cron은 Discord 토큰이 있는 봇 프로필에 둔다. default에 두면 `blocked_config`가 난다 |
+| 플러그인 추천 | 월 09:20 | coder-bot (Sonnet) | 목록과 최근 7일 오류를 보고 도입 후보를 보고한다. **읽기 전용**이고 후보가 없으면 "없음" 한 줄이다(D46) |
 
 전송은 공용 `_notify.py`가 helper-bot 계정으로 알림 채널에 보낸다. 복원: `hermes import ~/.hermes-backups/<zip>`.
 테스트: `kanban_watch.py --dry-run --since-id <과거 id>` / `weekly_metrics.py --dry-run` / `effort_watch.py --dry-run --since <epoch>`.
@@ -437,6 +439,7 @@ git add -A && git commit -m "skills sync" && git push
 |---|---|---|
 | `skills/default/hermes-multi-profile-bot-fleet` | `~/.hermes/skills/devops/…` | 봇 fleet 운영 전반 (게이트웨이, 리뷰 루프, 알림) |
 | `skills/reviewer-bot/kanban-*` (3개) | `profiles/reviewer-bot/skills/…` | 태스크 위임, 검증 분석, 오케스트레이션 |
+| `skills/reviewer-bot/external-agent-prompt` | `profiles/reviewer-bot/skills/…` | 외부 에이전트용 프롬프트 작성과 관리 (D45) |
 | `souls/` | 각 프로필의 `SOUL.md` | 봇 역할 규칙 |
 | `scripts/hermes/` | `~/.hermes/scripts/`, `~/.hermes/hooks/`의 운영 스크립트 | 대기 카드 깨우기, 알림, 스킬 추천 훅 등 (ID 치환) |
 

@@ -9,6 +9,8 @@ Moved verbatim from SKILL.md. Read before any gateway restart/migration, `hermes
 - Skills vanished ("플러그인이 빠졌다", a big "No longer available" list)
 - Editing prompts — always verify the restart landed
 - Switching one bot's model
+- A new model generation (whole-fleet switch)
+- Stale OAuth token in auxiliary calls
 
 ## Gateway topology: one multiplexed gateway
 
@@ -55,9 +57,20 @@ it are harmless when the next line reports the service started — confirm with
 Gated: it restarts the gateway (all bots) and the desktop backend (the current desktop chat may
 drop). Order:
 1. Preflight in one batch: no running kanban tasks (`status` counts + `pgrep -fl "work kanban
-   task"`), `git status --porcelain` in `~/.hermes/hermes-agent` empty, commits behind
-   (`git fetch && git rev-list --count HEAD..origin/main`), whether the wanted fix commit is in
-   `origin/main` (`git merge-base --is-ancestor <sha> origin/main`), and `hermes update --plan`.
+   task"`), `git status --porcelain` in `~/.hermes/hermes-agent` empty, and `hermes update
+   --check` / `--plan`. On the stable channel the target is a release TAG (`Selected release
+   available: stable vX`), not `origin/main` — so test a wanted fix with `git merge-base
+   --is-ancestor <sha> <tag>`; a fix that is only on main is NOT delivered by the update (say so,
+   and check whether its diff applies on the tag: `git show <tag>:<file>` into a scratch dir +
+   `git apply --check`). Read the user-facing notes with `gh release view <tag> -R
+   NousResearch/hermes-agent` (the major release carries an "Upgrade notes" block; grep it for
+   plugin, kanban, config, credential). For a large jump, statically check the user's own plugins
+   and scripts against the tag: every `from agent/gateway/hermes_cli… import` in
+   `profiles/*/plugins/<own>` exists in `git show <tag>:<path>`, every registered hook name appears
+   in the tag's `hermes_cli/plugins.py`, and the `state.db`/`kanban.db` columns the ops scripts and
+   hub read still appear in the tag's DDL files. Use `git show <tag>:<known path>` for these, never
+   `git grep <tag>`: the install is a partial clone, so a tree-wide grep stalls on promisor
+   fetches and prints "repo corruption" noise.
 2. Back up plist + every profile's `config.yaml` and `SOUL.md` to `~/.hermes/backups/<ts>_update/`
    and record the before-state (wrapper/gateway CPU).
 3. Run it as a tracked background job (`terminal(background=true, notify=true)`; `nohup`/`&`
@@ -66,17 +79,40 @@ drop). Order:
    When the user runs it in Ghostty and says "실행했어", END YOUR TURN after one quick look:
    the restart drains until every chat turn finishes, and the desktop chat turn you are in counts
    (`still draining … waiting on 1 active work unit … chat turn agent:main:local:dm:<this session>`).
+   With a worker still running, write the wait-then-update as a SCRIPT FILE in the backup dir
+   (`run_update.sh`: wait for zero `status='running'` cards across `~/.hermes/kanban.db` + every
+   board DB, read-only sqlite, 30 s loop, then `hermes update --yes > <backup>/update.log 2>&1;
+   echo "exit=$?" >> …`), check it with `bash -n` and a `DRY_RUN=1` pass that only counts, and
+   give the user the single line `bash <path>`. Never hand a multi-line paste block with `#`
+   comment lines: interactive zsh does not treat `#` as a comment, so `# 1) …` dies with `zsh:
+   parse error near ')'`. Say to run it in Ghostty, not the Hermes app terminal pane — that pane
+   is a child of the gateway and dies when the update restarts it. The update restarts the
+   gateway itself, so no separate restart command (answer "업데이트하고 재시작 필요없나" with
+   that, plus: unchanged gateway PID afterwards = restart did not happen).
+   When the user says not to wait ("그냥 강제로 재시작해도 되는데"), give `hermes update --yes
+   --force > <backup>/update.log 2>&1; echo "exit=$?" | tee -a <backup>/update.log` instead and
+   name the cost: running workers are cut (the dispatcher re-spawned them with new PIDs on the
+   next tick — verify `worker_pid`/`last_heartbeat_at` per card afterwards) and in-flight
+   Discord replies are lost.
    Polling the log in a loop holds the update hostage. Ask the user to say "끝났어", then verify.
    After the update, read the log for these: `config format updated (vNN → vMM)` (diff
    model/effort/cwd/delegation against the backed-up configs), `Syncing bundled skills … ~N
    user-modified` (user-modified skills are kept), a leftover autostash, and the "old Hermes
    backend" note about `ai.hermes.dashboard`. That note is informational: moving the dashboard
    to the gateway replaces the Web Dashboard pages with the Webapp, so do not migrate unasked.
-4. Verify, as a table: `hermes --version`; `update.log` ends `exit=0` + fleet version check "up to
+4. Verify, as a table: `hermes --version`; gateway PID before (from the backed-up `before.txt`)
+   vs `launchctl list | grep ai.hermes.gateway` now; `update.log` ends `exit=0` + fleet version check "up to
    date"; `gateway status` says the definition matches; per-bot `discord connected` lines after
    the restart; each bot's `model.default`, `agent.reasoning_effort`, `terminal.cwd`, delegation
    model unchanged; kanban task counts and cron list unchanged; your own helper scripts still run;
    the targeted problem re-measured (e.g. 60 s CPU-time delta).
+   `diff` every profile's `config.yaml` against the backup and report the migration's own edits
+   in plain words (a major jump removed `delegation.max_iterations` = unlimited, turned LSP off,
+   and added bundled plugins such as `qqbot`/`weixin` as enabled in every profile); offer to turn
+   unused ones off, don't do it unasked. Post-restart `capability_check … tools.override deny`
+   lines appear for every plugin incl. bundled ones — confirm the user's plugins don't call
+   `register_tool`/override before calling it a problem. For a credential fix, "0 failures right
+   after the restart" is not proof — re-check after the next token refresh (Keychain mdat moves).
 5. Count errors since the restart by timestamp, not by grepping `Traceback`: traceback lines carry
    no timestamp, so a naive filter pulls in weeks-old ones — `awk '$1" "$2>="<ts>"'` keeps every
    non-timestamp line too (letters sort after digits), inflating counts into the hundreds. Attribute each to the nearest
@@ -222,11 +258,17 @@ adapter-level changes.
 2. Set it through the CLI, never by hand-editing: `hermes -p <bot> config set model.default <model-id>`.
    Use a model id you can verify (current session's model, provider catalog) — an invalid id
    fails silently at request time, not at set time. Leave `reasoning_effort` alone unless asked.
-3. Restart: under the multiplexed gateway a `model.default` edit is picked up by the profile
-   re-scan (`Re-scanned profile '<bot>' after config/.env change`) for NEW sessions without a
-   restart — prove it from `sessions.model` of the bot's next new Discord session (and of local
-   eval sessions started after the edit), not from the re-scan line. Restart only if that still
-   shows the old id (`hermes -p <bot> gateway restart`, approval). Before any restart check the bot's running kanban
+3. Restart: none. Under the multiplexed gateway the profile re-scan (`Re-scanned profile '<bot>'
+   after config/.env change (0 adapter(s) connected)` — 0 = no NEW adapter, the existing one
+   stays up) is not what applies it; the turn path does. Every gateway turn re-reads the profile
+   config from disk, and the session's cached agent is keyed on a signature that includes the
+   model, so the next turn in ANY thread (new or already open) builds a fresh agent on the new
+   model. Exception: a session with a persisted `/model` override keeps it. Under the multiplexed
+   gateway those pins live in the host routing file `~/.hermes/sessions/sessions.json`
+   (`agent:<bot>:discord:thread:<id>:…` → `model_override`); `profiles/<bot>/sessions/sessions.json`
+   reads empty even while pins are live. Prove it from the first post-edit turn's `API call #N: model=<id>`
+   line in `agent.log` or `sessions.model`; until a turn happens, say "다음 턴부터 반영, 실측은 그때".
+   Restart only if that turn still shows the old id (`hermes -p <bot> gateway restart`, approval). Before any restart check the bot's running kanban
    work first with `hermes kanban --board <board> show <task_id>`
    (status + latest `[run N]` events) instead of assuming — tasks finish or get closed by the user
    between turns. A per-bot restart leaves kanban workers alone, but a full `hermes gateway
@@ -259,10 +301,117 @@ adapter-level changes.
    - memory and `changes.yaml` (kind `model`)
    - a new decision row
    A stale self-description makes the bot misreport its model in every report.
-7. Tell the user to start a fresh session (new channel mention, or `/new` inside a thread).
-   Gateway sessions never auto-reset on idle or daily boundaries, and a model switch invalidates
-   the prompt cache — continuing the old thread resends its whole history uncached at the new
-   model's price.
+7. Open threads switch by themselves on their next turn (step 3), so `/new` is NOT required for
+   the model. Mention the two real side effects instead: that first turn resends the whole
+   history uncached (on a bloated thread, suggest a fresh thread for cost), and the thread keeps
+   its stored SOUL text, so any model ids named in SOUL (per-task pin lists) stay old there.
+   An old id pinned from such a thread still works while the old model is active.
+   "모델 바꾸면 토큰이 중복으로 나가?" — no: the history is sent once; the prompt cache is
+   per model, so the switch turn shows `cache_read` ≈ 0 and the whole prefix as `write` (billed
+   as a cache write), and the next turn is back to ~100% reads. The extra cost exists only for
+   threads whose cache was still alive (Discord TTL = `prompt_caching.cache_ttl`, `auto` = 1 h);
+   an idle-expired thread pays the rewrite anyway. Measure it with a 4-turn resumed one-shot
+   (`hermes chat -q … --oneshot -m <old> --provider anthropic -t "" -Q [--resume <id>]`, two
+   turns old, two new) and read `in= cache= write=` from the session's `API call` lines; switch
+   models in the resumed session with `-m`, since `--resume` alone keeps the stored model.
+
+## A new model generation ("새 모델 나왔는데 확인해줘", whole-fleet switch)
+
+Check first, change config only after the user picks a rollout.
+1. Confirm the release from the vendor announcement + models overview page (ids, price, thinking
+   modes), then from the live API: `GET /v1/models` with the eval key (variable name only, never
+   print the key) → `lifecycle: active`, `max_tokens`, and `capabilities.thinking.types`. Compare
+   with the previous generation: a type that flips to unsupported (`disabled`, `between_tools`)
+   is the breaking change for Hermes.
+2. Check the INSTALLED Hermes, not upstream: `agent/anthropic_adapter.py`
+   `_MANDATORY_THINKING_CLAUDE_SUBSTRINGS` / `_BETWEEN_TOOLS_OFF_CLAUDE_SUBSTRINGS`. A new id
+   missing there means thinking-off calls (title generation, length-continuation) send
+   `disabled` and get a 400. Find the upstream support commit with `git fetch` + `git log
+   HEAD..origin/main --oneline | grep -i <version>` and say whether it is installed.
+3. Probe the failure for free: POST `/v1/messages` with `thinking: {type: disabled}` (and
+   `between_tools`) on the new id → 400 costs nothing. Feed the exact message to
+   `agent.error_classifier.classify_api_error` (Hermes venv, `env -u PYTHONPATH`). If it comes back
+   `reasoning_mandatory`, turns recover with one retry and the update is optional; if not, the
+   update (or the user's other choice) is a blocker.
+4. Pricing: `agent.usage_pricing.get_pricing_entry(<id>, provider='anthropic')` — a
+   `provider_models_api` source is fine even without a snapshot entry.
+5. Live smoke test through Hermes: `hermes chat -q "..." --oneshot -m <id> --provider anthropic
+   -t "" -Q` per id, then `sessions.model` in `state.db` for the printed session id.
+6. Present the rollout choice with the facts that bear on it: timed comparisons whose window the
+   switch would confound (name the report date), calibrated eval judges that must stay on the old
+   ids (switching = re-calibration), vendor caveats (cost per task, benchmark dips). Then execute
+   the user's choice with "Switching one bot's model" steps 1, 5, 6 for every profile at once.
+   Also scan pending cards pinned to the old id: the kanban column is `model_override` (there is
+   no `model` column) across `~/.hermes/kanban.db` and every board DB, `status not in
+   ('done','archived')`.
+7. Answer "디스코드 세션 다시 시작해야 돼?" from step 3 of the previous section: no restart, no
+   `/new`; `/model` overrides 0; first real turn proves it.
+8. Watch for per-thread refusals after the switch. A new generation can ship stricter safety
+   classifiers (e.g. cryptanalysis): one thread then fails every turn with "safety filter
+   refused" — even "안녕?" — because the classifier reads the whole stored history, while other
+   threads are fine. Diagnose per session: `agent.log` lines `Model declined to respond` /
+   `stop_reason refusal` with the session id and model, then count topic keywords in that
+   session's `messages` with word-boundary regex in Python (SQL `LIKE '%RSA%'` matches inside
+   other words and inflates counts several-fold). Fix only that thread: the user types
+   `/model <previous-id> --session` in it. The pin is stored per thread and survives restarts;
+   plain `/model` without `--global` is also session-scoped unless
+   model.persist_switch_by_default` is true, but `--session` removes the doubt. A profile-wide
+   `fallback_providers` entry (Hermes retries an HTTP-200 refusal once on it) is the official-style
+   route for OCCASIONAL refusals, but each fallback turn rewrites the whole history into the
+   fallback model's cache (cache is per model: ~20× a normal cached turn), so never use it for a
+   thread that refuses every turn — pin that thread. Offer the fallback only with that cost stated;
+   the user prefers leaving config alone and pinning by hand. Never help reword or disguise content
+   to slip past a classifier; the legitimate routes are another model or another thread.
+   Vendor facts: the `cryptanalysis` category hits quantum algorithms, number theory, complexity
+   theory and crypto math on BOTH Opus 5.6 and Sonnet 5.6 (Sonnet/Opus 5.5 refuse less), and the
+   Cyber Verification Program does not lift it — so pin topic cards per assignee (`claude-opus-5-5`
+   for the reviewer, `claude-sonnet-5-5` for the coder). A refusal in an unrelated thread usually
+   means the user pasted that topic's files there: read the session's last user message before
+   blaming the thread. New threads and kanban cards on the same topic get
+   refused too, so pin them from the start (card `model_override`, thread `/model … --session`).
+   `/new` and `/resume` are conversation boundaries that CLEAR the thread's pin — tell the user to
+   re-pin right after `/new`. Prove the fix from that session's next `API call #N: model=` lines.
+   "이제 5.x 가능한데 바꿔도 돼?" / "인증받았어": test it, do not infer it. Zero refusals in the log since
+   the pins went in proves nothing (the topic ran on the old model), and design cards that closed in
+   seconds made no model call. Replay the inputs that were refused: take the user message before each
+   `Model declined` line from `state.db` and send it with `hermes -p <bot> chat --oneshot -Q
+   --max-turns 1 -m <new-id> --provider anthropic -t "" -q …`, at least twice per model, because the
+   same input can pass once and be refused the next time. Use the bot's profile so its login is
+   the one tested, then read `Model declined` in its `agent.log`. A message refused inside a thread
+   but passing alone was refused for the thread's history, so the thread stays pinned. A
+   `cyber_verification: {type: active}` field in `stop_details` shows the account is verified and
+   still refused: tell the user the verification worked but covers a different filter. In the Claude
+   app a blocked prompt is answered by the older model, so the user must check which model replied.
+   Mention the one-shot sessions the probe leaves in the bot's history.
+9. "SOUL/AGENTS 수정할 거 있나" for a new generation: read the vendor's per-model prompting guide
+   and grep every SOUL + project AGENTS.md for (a) model ids/names in routing lists, (b) requests to
+   write reasoning/thinking/scratchpad into the output (`reasoning_extraction` refusals), (c)
+   terse-style rules ("drop grammar") the guide says to remove. Don't paste the guide's
+   "fewer check-ins" text into this fleet — approval gates are deliberate. Usually only (a) needs
+   an edit (e.g. a topic exception in the per-task model list); propose it, apply only on OK, and
+   note that prompt edits reach new sessions only (a mid-conversation system-prompt change can
+   fail the provider's prefix check).
+
+## Stale OAuth token in auxiliary calls ("Compression aborted: 401 … has been revoked")
+
+Signature: in one bot's `agent.log`, `Auxiliary compression: auth error`, `prompt cache warm
+failed: … 401`, and `credential pool: failed credential identity matched no anthropic entry;
+rotated to claude_code`. The failing token matches NO current pool entry: the borrowed Claude
+Code login was refreshed (Keychain `Claude Code-credentials` mdat moves) and the old access token
+was revoked. The main turn recovers by itself (`Credential 401 … rotated to pool entry` followed by
+a normal `API call #1`), so the user sees answers; compression and the cache warmer keep failing,
+and the affected thread's context grows each turn because compaction never lands.
+- The stale token sits in the auxiliary client cache (`agent/auxiliary_client.py` module-level
+  `_client_cache`), shared by every bot and session in the gateway process. Per-session actions
+  (`/new`, `/compress`, a `--session` pin) cannot clear it; only restarting the gateway does.
+  Answer "해당 세션만 재시작?" with that, and offer `/new` only as a stopgap for one bloated thread
+  (with the re-pin warning from step 8 above).
+- Restart from the user's terminal after zero running cards (same wait-loop as the update recipe).
+  Before restarting, check whether the target Hermes release contains a credential-refresh fix
+  (release notes: "token refresh", "Claude Code"); if so, combine it with `hermes update`.
+- Verify after the restart: no new `revoked` lines since the restart minute, then run `/compress`
+  in the bloated thread and confirm a compaction line instead of `Compression aborted`. Tell the
+  user it can recur at the next token refresh if the build lacks the fix.
 
 ## Discord "I couldn't connect to the AI model service … /login" = borrowed Claude Code login expired
 

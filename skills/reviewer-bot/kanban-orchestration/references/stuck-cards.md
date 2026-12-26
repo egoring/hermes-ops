@@ -180,7 +180,9 @@ spawns a fresh worker that re-reads the body and may redo pushes.
 ## "crashed" notices: duplicate workers, exhausted retries, false crashes
 
 - **A "crashed (worker exited); dispatcher will retry" notice is not proof the worker died.**
-  On every such notice, run `ps -axo pid,etime,command | grep "work kanban task"` right away.
+  On every such notice, run `ps -axo pid,ppid,etime,command | grep -E "work kanban task|kanban_worker_client|managed_worker"` right away
+  (the process name depends on the Hermes build; one card normally owns one `kanban_worker_client` plus one `managed_worker`, which is not a duplicate).
+  First compare the gateway's start time with the crashed run: if the gateway is newer, the restart cut the run and nothing needs killing. Follow "After the restart" in `status-and-resume-checks.md`.
   If the card now has two workers (old pid from the `crashed` event, new pid from the next
   `spawned` event), `kill -TERM` the older one. It can take about 20 s to exit, so re-check
   with `ps -p`; if it is still alive (e.g. inside a long `sleep` in a terminal tool call),

@@ -5,6 +5,7 @@ Moved verbatim from SKILL.md. Read when installing/sharing skills, measuring or 
 ## Contents
 
 - Installing a third-party skill into both runtimes
+- Writing a small skill for one bot
 - Sharing skills across profiles
 - Making skill usage visible in answers
 - Bot skills at the size limit
@@ -41,6 +42,20 @@ Bringing Claude Code plugin content into Hermes ("claude code 안에 있는거 �
 5. `hermes curator pin <name>` each (unmanaged local skills accept it), link the bot-relevant
    subset into `shared-skills`, then verify per bot as in Sharing skills across profiles.
 Tell the user the copies don't follow plugin updates.
+
+## Writing a small skill for one bot
+
+Prefer this over sharing a large general skill: a 30k-char body stays in the bot's context all session.
+1. Mine that bot's real work for the class (request count, files produced, its own `정정:` lines) and
+   build the rules around the failure that repeats, not around textbook technique.
+2. Draft under 3,000 chars in `~/.hermes/drafts/<name>/SKILL.md`, attach it with `MEDIA:`, and install
+   only after the user's OK (bot-owned skills are gated).
+3. Copy to `profiles/<bot>/skills/<category>/<name>/`, confirm with `hermes -p <bot> skills list`.
+4. Test loading with one-shots (`-t skills --max-turns 6`): two real phrasings must load it, one
+   off-topic question must not; read `skill_view` calls from `state.db`. The recommend hook ignores
+   generic words such as "프롬프트", so its silence is not a failure. Propose a SOUL table row only if
+   the one-shots miss.
+5. Log it in `evals/changes.yaml` (kind `skill`). Say that already-open threads were not tested.
 
 ## Sharing skills across profiles
 
@@ -88,10 +103,13 @@ so measure effect as "candidate skill was `skill_view`ed in that turn", not by s
 text.
 
 "Bots skip installed skills" — diagnose in this order before changing anything:
-0. Split the surface first: kanban runs vs chat turns. The recommend hook skips kanban workers by
-   design (`grep -c 'skip platform=kanban' ~/.hermes/logs/skill_recommend.log`), so a low kanban
-   load rate next to a high synthetic/chat rate usually means "no recommendation ever reached the
-   worker", not model judgment. Also check the implementer has the skills that actually get used —
+0. Split the surface first: kanban runs vs chat turns. The recommend hook runs on kanban only for
+   the profiles in `~/.hermes/skill-routing/routing.json` `kanban_profiles` and skips the others
+   (`skip platform=kanban` in `~/.hermes/logs/skill_recommend.log`), so for those a low kanban
+   load rate means "no recommendation ever reached the worker", not model judgment. For routed
+   profiles measure the effect from `skill-routing/ledger/{rec,use}.jsonl`: per card with
+   candidates, share that loaded a recommended skill in arm `on` vs the `off` holdout. That proves
+   loading, not better output — say so. Also check the implementer has the skills that actually get used —
    reviewers' loads are mostly project skills, which implementer profiles often lack — and that the
    SOUL load-first table has a row for the bot's main task type (an implementer table without an
    "implementation" row matches almost none of its cards). Remedy design: `references/fleet-design-doc.md`
@@ -286,6 +304,14 @@ logs `Background idle compaction: session=... result=...`. Follow-up comparison 
 idle-compaction results, reviewer bg-review per day matched by `[session_id]`, skill sizes).
 
 Fixes, in order of effect per effort:
+0. Skill-index noise: per bot, measure the `<available_skills>` block's share of the latest stored
+   system prompt (`sessions.system_prompt_hash` → `system_prompts.prompt`, read-only) and the
+   skills unused for 30 days (`skills/.usage.json` `last_used_at`; confirm with that bot's
+   `state.db` `skill_view` count before calling one unused — usage.json can under-count). Personal/
+   creative skills (notes, messaging, music, p5js…) in a work bot's index add wrong candidates on
+   every turn; disable per bot with `hermes -p <bot> skills config` after the user approves the list.
+   Skills with `environments: [kanban]` appear and disappear from a chat's skill list depending on
+   the kanban context — that flapping is expected, not churn.
 1. Background-review cadence: back up the bot's `config.yaml`, then
    `hermes -p <bot> config set skills.creation_nudge_interval 20`. The CLI warns "not a recognized
    config key" — harmless, `agent/agent_init.py` reads `skills.creation_nudge_interval`. Prove the

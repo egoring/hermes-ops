@@ -146,8 +146,8 @@ flips" while margins actually moved on 51/52 games).
 - **Before writing a spec or a resume/restart instruction, read the code it depends on.** See references/spec-writing-checks.md (also: how to write latency/count/load-time/CPU gates so a correct implementation can pass).
 - **When a faithful implementation misses gates, sort each FAIL before the review worker acts:** recompute from raw; label it measurement artifact, spec arithmetic, noise, or real. Comment on the card "do not request-changes; approve execution, criterion N unmet = design decision", and give the user the real misses with accept-as-override vs follow-up-design options. Sending it back makes the coder change constants it does not own.
 - **A "crashed (worker exited); dispatcher will retry" notice is not proof the worker died.**
-  On every such notice, run `ps -axo pid,etime,command | grep "work kanban task"` right away.
-  Duplicate workers, retries exhausted, credential (`exit_code 78`) stops: `references/stuck-cards.md`.
+  On every such notice, run `ps -axo pid,ppid,etime,command | grep -E "work kanban task|kanban_worker_client|managed_worker"` right away.
+  Gateway restart cut the run: `references/status-and-resume-checks.md`. Duplicate workers, retries exhausted, credential (`exit_code 78`) stops: `references/stuck-cards.md`.
 - Any multi-line comment/reason: write a file, pass `"$(cat f)"`; backticks inline in a double-quoted arg run as commands and silently drop text. Body files, heredoc refusals, encoding failures: `references/card-bodies-and-comments.md`.
 - `--board` is a top-level flag, so put it BEFORE the subcommand: `hermes kanban --board <slug> create ...`
   (also `comment`, `show`, `unblock`, `notify-subscribe`). Placed after `create` it is rejected. Alternatives:
@@ -274,7 +274,7 @@ Load: `skill_view(name, file_path="references/<file>.md")`.
 - `references/spec-writing-checks.md` — read before writing a spec or a resume/restart instruction, and before a card sets display rules (labels, grouping, reference CSS) or quotes a source.
 - `references/stall-watchdog.md` — read when an approved mechanical handoff might stall between turns.
 - `references/statistical-hygiene.md` — read when judging or designing benchmark/experiment work.
-- `references/status-and-resume-checks.md` — read when asked what is running, to resume, to summarise, what is left, or whether a gateway restart is safe now.
+- `references/status-and-resume-checks.md` — read when asked what is running, to resume, to summarise, what is left, whether a gateway restart is safe now or came back clean, or when a notice-started turn refuses Python/browser tools.
 - `references/stuck-cards.md` — read when a card is stuck, refused, crashed or has duplicate workers.
 - `references/worker-limits-and-test-boards.md` — read when a card needs kanban activity, a human step or a user prerequisite.
 - `references/web-research-cards.md` — read when delegating public-source fact-finding (company info, specs, discontinuation, official links), gating its results, or writing/reviewing the apply card (buckets, target lookup, glossary translation, footnotes).

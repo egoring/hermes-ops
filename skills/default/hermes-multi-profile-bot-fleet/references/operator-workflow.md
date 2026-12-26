@@ -366,3 +366,57 @@ Fix the clear false alarm in the same pass (backup first), then a "good" table a
 "remaining" table with impact + recommendation, asking only for the gated ones. Apply the scope
 rules above BEFORE the first report — when the user later asks for a false-positive re-check, every
 narrowly scoped claim (one log, one board, one volume, estimated $) flips and costs trust.
+
+## Quality improvement review ("성능과 품질을 더 끌어올리는 방법")
+
+The user ranks quality above cost, so start from measured output quality, not from skill counts or
+tokens. The same applies when the request names a technique ("프롬프트 엔지니어링이나 컨텍스트 관리 넣을 수
+있을까"): the goal behind it is the best possible output, so find why outputs failed before building
+the named thing, and say what already exists (compaction threshold, idle compaction, prompt skills)
+with its measured effect. If they ask what the term means, define it plainly first. Do not change a
+compaction setting while a scheduled before/after report on it is pending. Read-only, one batch:
+1. Latest `~/.hermes/evals/reports/<YYYY-Www>.md`: A1 reject rate and A2 pass/denominator PER BOARD
+   (quality problems cluster on one board), K1 (gate not re-run after the last edit), K3
+   (claimed evidence vs execution), K5 (skill load rate per bot × skill — a project skill at 0 for
+   the implementer means its lessons never reach the code).
+2. Judge outputs `~/.hermes/evals/b/j1/<week>.jsonl` (sum `counts`: supported / contradicted /
+   stale / no_evidence; `insufficient_evidence` per card) and `b/j2/<week>.jsonl` (`primary`
+   rejection type per card); decode types from `~/.hermes/evals/judges/j2_v*.md` (D wrong numbers,
+   S logic/spec drift, G stated gate fails, G′ gate would have caught it, P the card's own spec is
+   contradictory or unrunnable, R rule breach). P rows are the designer's defects, not the coder's.
+   Then read the rejection texts themselves, because the counts do not say what to change: every
+   `task_runs` row with `outcome='changes_requested'` over ~21 days on every board (`summary`, joined
+   to `tasks` for title and body length), plus rejected cards / reviewed cards per board. Tag each by
+   hand, tags may overlap: (a) the worker's own check or report said "pass"/"0" and was wrong, (b)
+   the reviewer admits the card's premise or criterion was wrong (grep `스펙 오류|제 스펙|설계 쪽|리뷰어
+   책임|지시 오류`), (c) implementation bug, missed requirement or wrong source. Say the split is
+   your own reading. Open two or three card bodies too: when they already carry tasks and numeric
+   criteria, better prompt wording is not the lever.
+3. Map each measured gap to the lever that closes it and rank by expected effect:
+   (a) high → a short `## 자체 검사` section in the worst board's project AGENTS.md: feed the key check
+   one deliberately wrong input and paste the failure; check by a different path than the
+   implementation (same extractor = same blind spot); state how many items were excluded or only
+   sampled, "0건" only after a full pass. (b) high → one line there for the card author: measure the
+   premise and criterion on the current state before writing the card.
+   K1/K3 high → move the evidence gate from warn to enforce (run the guard false-positive procedure
+   first); P rejections → a reviewer "self-check the spec before `kanban_create`" rule (acceptance
+   command runs, no contradictory requirements); implementer K5 = 0 for a project skill → lift that
+   skill's core rules into the project AGENTS.md (workers always receive it); a completion-report
+   template that cites command output or file:line per claim and ends with a short `근거` list
+   (claim — evidence, ≤5 lines) so reviewer and user can check the end of the report; effort or
+   model tuning last, by A/B, since there is no data yet.
+   Do NOT present J1 `no_evidence` share as a quality defect: the judge sees only transcript
+   fragments, and the board with the highest share can have the lowest reject rate — put the
+   per-board no_evidence share next to the per-board reject rate before quoting it.
+   Check first whether the worst board's workdir (`kanban.db` `tasks.workspace_path`) even has an
+   `AGENTS.md`; a project with none gets only the generic SOUL rules, and a 4-line report-rule file
+   there is the cheapest lever. When the user wants it local-only, add `AGENTS.md` to the repo's
+   `.git/info/exclude` (back it up) and prove it with `git check-ignore -v AGENTS.md`; workers still
+   read the file because it is on disk.
+4. Report one metric | value | meaning table, then the ranked levers (light text levers first,
+   enforcement as optional), then the limits (one week of data, metric definitions that changed,
+   causes marked as inference). Offer to start the first
+   lever's read-only analysis; the switch itself (plugin mode, SOUL) waits for the user's OK, and
+   every applied change goes into `evals/changes.yaml` so the weekly report can compare before/after.
+Cost items (skill index size, background-review cadence) go after these — see
+`references/skills-management.md` → Skill performance review.
