@@ -145,19 +145,12 @@ user's data to keep a bad plan running.
   approval-wait block reaches the failure limit and routes a healthy card to `triage`. Write
   the attempt number into the title (v2, v3) and link the new card to the old one; keep the
   old card for its outputs only.
-- **`triage` has no way back.** `promote` rejects it ("promote only applies to 'todo' or
-  'blocked'"). `unblock` rejects it ("not blocked/scheduled"). `complete` rejects it
-  ("unknown id or terminal state"). The only exit is `hermes kanban archive <id>`. When the
-  deliverable is already produced and verified, archive it with a comment recording the
-  verification and why the card ended up there.
-- **A card in `triage` does not sit still.** The auto-decomposer can rewrite its title/body
-  (even translate it) and re-promote it to `todo`. A worker then claims it with no new
-  decision and blocks again, and you get a second "routed to triage" notification for the same
-  unresolved question. As soon as a card lands in `triage` with a decision still pending,
-  `archive` it with a comment recording what exists (artifacts, measured gate values, what was
-  NOT run). Put the continuation on a fresh card created after the user decides. Put the
-  user's decision on that new card as a `사용자 결정(override): ...` comment, with "do not
-  re-ask".
+- **A card in `triage` waits until you release it.** Auto-decompose is off, so nothing rewrites or
+  restarts it. `promote`, `unblock` and `complete` refuse it. Settle the open question, comment the
+  decision, then run `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>` (details:
+  `kanban-orchestration` → `references/block-loop-auto-decompose.md`). When the deliverable is already
+  produced and verified, `archive` it with a comment recording the verification instead. Record a user
+  decision as a `사용자 결정(override): ...` comment, with "do not re-ask".
 - A card that stops on a pre-registered gate (e.g. "stop before the one-shot evaluation if
   the drift check fails") needs a user decision to continue. Don't unblock it expecting
   progress: the worker correctly refuses again, and that refusal counts toward the failure
@@ -286,19 +279,10 @@ Verify with `notify-list` (new id on every open card) and `cron list` (Deliver l
   pushes") and unblock. Park cards waiting on a remote job and have a no-agent status cron
   release them. The recipe is in `references/recovery.md`.
 - **Your own blocks count toward the failure limit.** Redirect idle cards with `comment`,
-  not `block`. Avoid `reclaim`→`block` and quick `unblock`/`block` cycles; `triage` can only
-  be left through `archive`. A card in `triage` can also be picked up by the auto-decomposer
-  and re-promoted with a rewritten title and body. The worker then blocks again for the
-  same missing decision, and you get a second triage notification. Once a card lands in
-  `triage`, archive it with a comment that records its results and why it stopped. Carry
-  the work on in a new card that is created only after the user decides.
-  The decomposer can also split a blocked card into several new child cards, and one of
-  them starts running at once. That repeats side effects the parent was capped at, such as
-  a second push. Right after any block or triage event, run `ls`. Archive every
-  `auto-decomposer` card, using `show` → `created ... by auto-decomposer` to identify
-  them. Kill the live worker pid of each, then confirm with `ps` and the remote status that
-  nothing ran. To prevent it, write "do not decompose this card into sub-cards" in the
-  body of every card that has an irreversible step.
+  not `block`. Avoid `reclaim`→`block` and quick `unblock`/`block` cycles. A card that lands in
+  `triage` stays there; release it with `kanban_untriage.py` after the decision is on the card.
+  If cards `created ... by auto-decomposer` ever appear, auto-decompose is on again: archive them,
+  kill their live workers, confirm with `ps` and the remote status that nothing ran, and tell the user.
 - **Check the side effect before killing a run you think is in the wrong mode.** Unblocking a
   card that was blocked from `review` returns it to `review`; after reassigning it to the
   worker, the dispatcher starts the worker with the review skill, and that run can still

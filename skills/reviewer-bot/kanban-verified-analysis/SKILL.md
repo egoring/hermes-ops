@@ -334,16 +334,14 @@ Card rules for tiers 2–3:
 ## Kanban operational pitfalls
 
 - **Blocking a card twice trips `failure_limit` → the card routes to `triage`, where
-  `unblock`/`complete`/`promote` are all refused.** Only `archive` gets it out. Inject course
+  `unblock`/`complete`/`promote` are all refused.** Inject course
   corrections as **`hermes kanban comment`**, never as a block.
   - A worker blocking at a pre-registered gate the user must decide on is correct
     behaviour, but it still counts toward the limit. Write gates that need a user decision
     as "comment the result and stop" rather than "block", or expect triage.
-  - Once a card is in triage, the auto-decomposer can rewrite its title/body and promote it
-    again. The worker, seeing no new decision, blocks again, and the loop repeats with
-    another notification. Archive the triaged card promptly: comment what it produced,
-    then archive. Carry the user's decision into a **new** card whose body records it as
-    `사용자 결정(override): ...`, so the worker executes instead of re-asking.
+  - A triaged card stays put (auto-decompose is off). Comment the user's decision on it as
+    `사용자 결정(override): ...`, then release it with
+    `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>`.
 - `hermes kanban comment <id> "text"` takes the body positionally — there is no `--body` flag
   (unlike `create`). For any body containing backticks, `$`, parentheses or quotes, **always**
   write it to a file first and pass `"$(cat file)"`. Inline double-quoted text gets

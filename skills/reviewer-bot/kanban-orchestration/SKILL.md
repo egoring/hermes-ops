@@ -142,7 +142,7 @@ flips" while margins actually moved on 51/52 games).
   (see Review dispositions).
 - **There is no `kanban stop`.** To retire a card whose run is still active, `kanban reclaim <id>`
   to release the worker claim, then `kanban archive <id>`.
-- **Park external waits with `schedule`, not repeated `block`** (2nd block → triage → auto-decompose). See references/parking-external-waits.md.
+- **Park external waits with `schedule`, not repeated `block`** (2nd block → card stops in triage). See references/parking-external-waits.md.
 - **Before writing a spec or a resume/restart instruction, read the code it depends on.** See references/spec-writing-checks.md (also: how to write latency/count/load-time/CPU gates so a correct implementation can pass).
 - **When a faithful implementation misses gates, sort each FAIL before the review worker acts:** recompute from raw; label it measurement artifact, spec arithmetic, noise, or real. Comment on the card "do not request-changes; approve execution, criterion N unmet = design decision", and give the user the real misses with accept-as-override vs follow-up-design options. Sending it back makes the coder change constants it does not own.
 - **A "crashed (worker exited); dispatcher will retry" notice is not proof the worker died.**
@@ -169,7 +169,8 @@ flips" while margins actually moved on 51/52 games).
   Box-down gate pattern: `references/shared-boxes-and-resources.md`.
 - **Repeated blocks trip a circuit breaker** (`failure_limit`, default 2) and route the
   card to `triage`. Raise `--max-retries` on cards you expect to iterate on.
-  Auto-decomposer children and `triage` handling: `references/block-loop-auto-decompose.md`.
+  It stays there until released: `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>`, after
+  commenting the decision. Read `references/block-loop-auto-decompose.md` first.
 - **Your own blocks count toward that limit.** Blocking a card to redirect the worker can
   strand it in triage even though the worker never failed. Prefer a comment + reclaim.
   Parking a card for an external wait (quota reset, a kernel still running) by block → handoff →

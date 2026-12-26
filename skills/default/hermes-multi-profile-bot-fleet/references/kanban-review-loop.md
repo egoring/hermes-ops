@@ -2,6 +2,7 @@
 
 ## Contents
 
+- Twice-blocked cards stop in triage (auto-decompose is off)
 - The reviewer field defaults to nobody
 - Verify routing from the DB, never by asking the bot
 - Absence of review events is itself a finding
@@ -154,6 +155,17 @@ a helper named in a handoff note does not do what the note says. Keep about six 
 with example task ids and the helper path, and require a "n/a / done" line per item in every
 review request. Demote writing-quality defects (prose contradicting a table, unreproducible
 derived numbers) to one-line 🔴 examples; a long list gets skimmed and weakens the core items.
+
+## Twice-blocked cards stop in triage (auto-decompose is off)
+
+The second block of a card routes it to `triage`. With `kanban.auto_decompose: true` the dispatcher then
+split it within about a minute into children that mostly redid finished work, so the fleet keeps it
+`false` (read live every tick, no restart). A stopped card shows up as the "block 루프" alert.
+- `unblock`, `promote` and `schedule` refuse a triage card, and `specify` rewrites its body with an LLM.
+  Release it unchanged with `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>`; the assignee
+  starts at once, so comment the decision on the card first.
+- Before turning off any automatic step, check how the state it used to handle is left by hand, and test
+  that exit on an idle board.
 
 ## Report honestly when the numbers are bad
 

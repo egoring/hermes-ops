@@ -1,4 +1,19 @@
-# Pitfall: a second block auto-decomposes the card into duplicate children
+# A card blocked twice stops in `triage`
+
+## Current state: auto-decompose is off
+`kanban.auto_decompose` is `false` (user decision). A card that blocks twice logs `block_loop_detected` and stays in `triage` with its body unchanged. Nothing splits, rewrites or restarts it, so it waits until someone releases it. Check with `grep auto_decompose ~/.hermes/config.yaml`; do not turn it back on without the user.
+
+Release it in place (same id, body, comments and history):
+1. Settle what blocked it. If that needs the user, ask first and leave the card where it is.
+2. Write the decision on the card as a comment, plus "for any further problem use request-review or `kanban_schedule`, not block". The block counter is not reset, so the next block sends it straight back to `triage`.
+3. Run `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>`. It moves triage → ready (or `todo` while a parent is open), and the assignee starts within about a minute. It refuses any card that is not in `triage`.
+4. If the card must keep waiting, run `hermes kanban --board <b> schedule <id> "<what it waits for>"` right after step 3, in the same command.
+
+`unblock`, `promote`, `block`, `schedule` and `complete` are refused while the card is in `triage`. Do not use `hermes kanban specify`: it rewrites the body with an LLM. Archive and re-create a card only when its spec has to change.
+
+Everything below about children, the decomposer and automatic rewriting applies only if `auto_decompose` is `true` again, or to cards it split earlier.
+
+# With auto-decompose on: a second block creates duplicate children
 
 When a card is blocked twice (recurrences reaches the limit of 2), Hermes logs `block_loop_detected`, moves the card to `triage`, and the auto-decomposer creates 4-8 child cards (`created by auto-decomposer, from_decompose_of <id>`). It makes them parents of the original card. Some children are promoted and **spawned at once**. The children re-do steps the parent already finished, such as re-uploading a remote dataset or pushing a kernel. That can break per-slug push caps and FROZEN limits.
 
@@ -16,12 +31,11 @@ When a card is blocked twice (recurrences reaches the limit of 2), Hermes logs `
 - **After a card's first block, every resume comment must say "from now on, for ANY problem, request-review --reviewer reviewer-bot instead of block"**, not only for a repeat of the same error. The recurrence counter is already at 1, so the next block of any kind (e.g. a new API error right after a credential fix) goes straight to triage and spawns children within seconds. Cards that call an external paid API or need a user-side setup step are the usual case: write this rule into the body from the start.
 - When you unblock a card after a decision, write the decision as a comment first, so the next worker run has it.
 - **A reviewer run of your own profile can also block.** On a card whose recurrence counter is already at 1, the dispatched review run may call block to "escalate a user decision". That block sends the card to triage. Your chat comment telling it to run `request-changes` does not stop this. While a user decision is pending on such a card, do not leave a review run holding it. Before you write the decision options in chat, make the card wait with `reopen-review` + `schedule` yourself. When you `unblock` such a card for a re-measure, the unblock comment must say "if a user decision is needed, `kanban_schedule(reason=\"WAIT=user_decision | <options>\")` — never block"; a re-measuring review run that hit the same unmet gate blocked again and the card was decomposed into five duplicate children within a minute.
-- **A triage card with no decomposed children cannot be moved by the CLI.** `block`, `unblock`, `promote` and `schedule` are all refused, and `assign` alone does not move it. Do not wait for the decomposer. Use this path, which worked:
+- **Releasing a triage card: use `kanban_untriage.py` (top of this file).** When the spec itself has to change, replace the card instead:
   1. Kill the worker.
   2. Comment "archived, not an implementation defect" on the card and archive it.
   3. Create a continuation card with the same `--parent`. Its body is a header plus the original spec. The header lists the finished commits and files, and the cumulative spend. It states the user decision, and "never block; use request-review".
   4. Subscribe the new card with `wake`, and confirm with `ps` that exactly one worker is running.
-  **Faster in-place exit (worked 10/19 and 10/21, keeps the card id, comments and history):** the connector lives in `hermes_cli.kanban_db_connect`, not `kanban_db`. The module body is `from hermes_cli import kanban_db, kanban_db_connect as kc; conn = kc.connect(board="<b>"); kanban_db.specify_triage_task(conn, "<id>", author="reviewer-bot"); conn.commit()`. Put it in a throwaway module in `~/.hermes/hermes-agent/` and run it with `hermes --run-module <mod>` (plain python3 lacks ruamel). It moves triage -> todo -> ready without changing title/body; then `schedule <id> "<wait>"` is accepted. Delete the module afterwards. Do it within a minute of the triage notice, before the decomposer spawns children. `reassign` to another profile and back did NOT leave triage.
 - **Multi-hour detached jobs (GPU training, long generation): don't keep a worker on the card while the job runs.** A worker that sleep-polls is marked `crashed` once its lease ends. That happens in about 15 min, and also when a terminal call times out. After two crashes the dispatcher gives up and blocks the card, and a blocked run in between can push it to triage. Each crash also spawns a duplicate worker that may relaunch the job.
   - Write the spec in two phases: (1) launch detached, confirm the pid, and comment the log path plus the ALLDONE marker; (2) collect, judge, and request-review.
   - After phase 1, the reviewer parks the card with `schedule <id> "<job> running, ALLDONE expected ~T"`. The reviewer unblocks it once the driver log shows ALLDONE.

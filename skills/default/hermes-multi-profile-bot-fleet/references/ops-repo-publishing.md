@@ -384,6 +384,10 @@ copy the repo's SOUL back into a profile (placeholders break the mention). Test 
 dropping a file with a known deny-word and confirming exit 1.
 
 Sync-script rules:
+- Read every newly ADDED snapshot file in full (`git diff --cached --diff-filter=A --name-only`) before
+  committing. Bots write new references from live project work, and the gate only knows listed words, so
+  tool names, file extensions and strategy pass with 0 hits. Dense file: add it to `WITHHOLD`. A few
+  phrases: add substitutions to `public_subs_local.txt`, re-sync, then grep the staged diff for the terms.
 - Validate every source path BEFORE deleting the snapshot dir. A script that `rmtree`s first and
   exits on the first missing source leaves the snapshot half-deleted and never reaches the PII
   check. A source that vanished is usually a skill the curator moved to `.archive/` — drop it
