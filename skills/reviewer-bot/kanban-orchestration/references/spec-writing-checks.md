@@ -13,6 +13,7 @@ defect. Run these checks first.
 - Latency, throughput and resource gates (live systems, dashboards, services)
 - When the defect is in the spec
 - Deploy and migration prep: gate on a run from an empty stack
+- Database backup and other daily jobs: decide these in the card
 - Premise details: borrowed components and reused label mappings
 - Throwaway feasibility probe
 - Rejected approaches and multi-view augmentations
@@ -58,6 +59,7 @@ consumes `-H`/`-p`.
   results") next to the reported failure set, plus a regression set (model numbers, aliases,
   name queries) that must not move; the reviewer can then diff base vs head over all of them.
 - Keep synonym and spelling tables as editable data (seed + settings/table), not code.
+- Probe **name + document word** too ("<brand> <product> catalogue", "<model> manual", "<product> drawing"), on the product search and the document search separately: one can answer while the other returns 0. The low-risk fix is a second pass only when the first returns 0 (drop the document words, then the brand word), because every query that already had results keeps its order. Require the shown count and link to use the words actually searched, or the count differs from the page it opens.
 
 ## Copying a public notebook
 Pin the scored version (page `Best Score ... V<n>`), not whatever `kernels pull` returns,
@@ -110,9 +112,21 @@ Health checks on a freshly started stack plus a validation tool run against the 
 - Grep the CLI/docs for how every credential the runbook consumes (`*_ADMIN_*`, API keys) is first created in that env; a missing bootstrap is a 🔴 before rehearsal, not a rehearsal finding.
 - Bootstrap pattern that passed design: a one-shot command that works in every env only while zero admin rows exist (disabled included), writes credentials only to a new 0600 file (refuse if it exists) or to stdout for a host-side redirect via `docker compose exec -T` (not container logs), writes one audit row, and offers a human mode (forced password change + TOTP enrolment at first login) and an automation mode (TOTP pre-enrolled). Rejected: allowing the dev-account command in staging (dev accounts leak into prod), env-var auto-creation at boot (password lives in config).
 
+## Database backup and other daily jobs: decide these in the card
+A design line such as "dump nightly, encrypt, keep 30 days" leaves the failure paths to the coder. Fix them in the spec:
+- **Dump client major version = server major version.** A newer `pg_dump -Fc` can write a format the server's own `pg_restore` cannot read, and distro default packages are often newer. Gate on a restore with the server image's `pg_restore`, comparing row counts and content hashes, not on "the dump file exists".
+- **Encryption tool version ≥ the version the key holder will install.** Newer key generators can emit key types that an older packaged binary rejects, so every run fails after a person makes the real key.
+- Pipe dump → encrypt → upload and check both exit codes. No plaintext on disk, no password in arguments or logs, a private bucket whose name must differ from the public one, and an anonymous download that returns 403/404.
+- **Read the scheduler's retry rule first.** A loop that retries a failed daily job on the next tick runs the dump every second. Specify the retry interval, the attempts per day, one alert per day, and what happens when the worker restarts after today's run.
+- Delete old copies only after the new one is verified, keep a minimum count, and match only the job's own key pattern.
+- A missing key or alert address must be loud in production. Tell the user plainly that the job does nothing until those are set.
+- Backups keep personal data after the live rows are erased. Put the retention period against the privacy notice as a question for the owner.
+
 ## Display rules (labels, grouping, layout CSS): simulate on the full data before the card
 A rendering rule written from one or two examples is the most common source of spec-caused review rounds: each naming/grouping rule passed its example and failed on another brand, and a "참고" CSS snippet broke table scroll and touch size. Worked example and the shape that finally passed: website-content-inventory `references/public-ui-copy-and-usability.md` ("자료" cell section).
 - Before issuing, run the rule in Python over a full API snapshot and print the outcome distribution (suffixed names, opaque tokens, generic names, duplicates per cell, cells per brand the rule leaves unchanged), and look at the densest cell.
+- The same applies to **sentence templates that join stored fields**: print the finished sentence for every row before issuing. A field often already contains the name the template prepends ("X: X compact clutches…"), which reads as a duplicate on every page.
+- **Print what the rule leaves out, grouped by pattern with counts, not only what it changes.** A rule built from the examples in front of you misses the neighbouring shapes: "show the unit when the value is only digits and signs" skipped `9.0（11.0)` and `777 x 10⁻⁷`, and attached a unit that was really part of the item name. Reading the leftover groups before issuing puts them in one card instead of a second one that delays the deploy.
 - Gate on the user-visible goal over all cells (e.g. opaque file codes in visible names = 0), not one regex that another brand's codes slip past.
 - CSS given as reference is still spec: gate its layout side effects in the same card (A/B vs old CSS on the same data).
 - When the user's goal is intuitive/clear, an unreadable but rule-compliant result is a spec defect: approve the faithful execution and open the corrected-rule card in the same turn.

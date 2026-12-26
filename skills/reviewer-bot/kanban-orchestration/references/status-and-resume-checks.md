@@ -95,7 +95,21 @@ The user is about to power off the host that runs the board's workers. One batch
 The kanban dispatcher runs inside the gateway, and every worker (`kanban_worker_client`) is its child process, so a restart kills all live runs on **every** board, not just this project. Check before answering:
 - For each `~/.hermes/kanban/boards/*/kanban.db` (read-only), `select id,title from tasks where worker_pid is not null`. For each pid, confirm with `ps -o ppid=` that its parent is the gateway pid.
 - Killed runs come back as `crashed`, and a card whose effective retry limit is 1 goes straight to `gave_up` and needs a manual revive. Downstream `--parent` chains then stall.
-If any worker is live, recommend restarting in the gap between chained cards (after the running card completes, before its child is claimed). Name the cards that would die on each board. If the user must restart now, say you will check every killed card afterwards and re-dispatch it. If no worker is live, say restarting is safe. The current chat turn is cut either way, which is harmless.
+If any worker is live, recommend restarting in the gap between chained cards (after the running card completes, before its child is claimed). Name the cards that would die on each board. If no worker is live, say restarting is safe. The current chat turn is cut either way, which is harmless.
+
+**If the user must restart right now**, answer "yes, restart" within one or two quick batches:
+1. Do not `reclaim` or stop the workers first. A reclaimed card goes back to `ready` and the dispatcher starts it again before the restart happens.
+2. Check that no worker is in the middle of a write that a kill would leave half done (`ps` for the seed/DB loader, a deploy script, a push or submit). If one is, tell the user to wait for that step only.
+3. Comment a resume memo on every live card, on every board: the cut is not a failure, which steps the `진행 k/N` heartbeats already record as finished, which uncommitted files on disk must not be reverted, and which remote process to look for before starting it again.
+4. Say what survives: remote jobs whose parent is pid 1 (check over ssh), demo servers, containers. A job running inside a worker's foreground ssh may be cut and is simply re-run.
+5. Ask the user to write one line in the thread when it is back. A `notify+wake` card also sends a `crashed` notice once the new gateway reclaims it, but `scheduled` cards and other boards send nothing.
+
+**After the restart (on the user's line or the `crashed` notice)**, check before saying "running again":
+1. The gateway's start time (`ps -o lstart`) is newer than the killed run, and the worker log (`~/.hermes/kanban/boards/<b>/logs/<id>.log`) ends in a draining/paused line. That makes it an interruption, not a failed implementation; say so first.
+2. Each card has a `worker_bound` event and heartbeats that keep arriving. A `spawned` event with only a `kanban_worker_client` process is not working yet: while an update is still finishing, the actual worker (`managed_worker`) starts a minute or more later.
+3. If the restart came with an update, `update.log` says it completed and `hermes --version` shows the new version.
+4. Parked cards were released, remote jobs are still alive, `git status` holds what you expect, and no card went to `gave_up` (revive it if so).
+5. Post a comment replacing your resume memo on any card that moved on before the restart (e.g. the work was committed and is now in review). The new run reads the old memo as current and would look for uncommitted files that no longer exist.
 
 ## "Did the login drop?" / "is this running on Opus?"
 
@@ -110,3 +124,13 @@ finishes, reply in 1–3 lines: which job it was, that its numbers are already i
 (or what changed if the final count differs), and what is still running. Do not re-report. The
 same holds for a late "handed off for review" or "completed" notice about a card whose approval
 you already relayed.
+
+## Checking a result in a turn started by a notice
+
+A turn that a board notice starts has no user present, so the approval policy (`approvals.unattended_mode`) can refuse tools that run arbitrary Python (`execute_code`, `browser_exec`) while the same tools work in a turn the user starts. When that happens:
+- Do the pre-check with plain commands: `jq -c` to flatten two JSON snapshots into sorted lines and `diff` them, `sqlite3 -readonly` for board state, `curl | sed | grep` for rendered text, titles and table rows, and the repo's own committed check scripts.
+- Do not push the refused Python through a terminal heredoc, and do not change the approval setting yourself. The refusal is the user's policy; name the setting and its trade-off once and let him choose.
+- Write the batch without any delete step, because one flagged part refuses the whole command, including its read-only checks. Unpack a commit with `git archive <sha> <paths> | tar -x -C <profile scratch>` and leave it for the scratch pruning. Keep container checks and cleanup out of the batch that holds the checks you need.
+- Send several short commands in parallel instead of one long chained script, in any turn: the command guard can refuse an oversized one-liner outright, and a split batch loses only the refused part.
+- To tell whether a lint or type error came from the card, run the tool on the unpacked commit and compare with `git diff --name-only <base> <commit>`. The live working tree may hold another running card's edits.
+- List what stayed unchecked (usually layout and mobile width) and say who covers it: the review run or the final check.

@@ -46,6 +46,12 @@ scope with artifact paths, the spec cards holding the numeric criteria, any `사
 (record it as unmet, not as a rollback argument), items reviewer missed earlier as priority checks,
 and what is out of scope (deferred cards). Steps that need kanban CLI writes go in the report as
 "needs re-measurement by the Discord reviewer", since the fable worker hits the same guard.
+- The commit is unknown when the chain is created, so pin it indirectly: the last deploy card must write commit, DB name and per-card change list into its result doc, and the check body says "target = the commit in <doc>; first finding if the live build differs".
+- When a queued card closes findings of the previous check (e.g. a production-setup rehearsal), make it a parent of the check too, or the same findings come back. Tell the user the check waits for it and why.
+- If the checker should re-measure on a stack that card builds, comment on the card: stop it at the end, keep volumes, images and env, and write the start command and ports into its result doc. In the check body allow only start and stop of that stack.
+- Write the stance file before the chain starts, because the check may begin while nobody is in the chat.
+- List standing user decisions (kept as is, deferred, company input pending) under "not a defect", so the check does not raise them again.
+- A user "추천대로" to a recommendation that itself named the final check as a step counts as the request.
 
 ## Afterwards
 - A final check covers only the commits that existed when it ran. Fixes made for its 🟡 findings
@@ -53,7 +59,11 @@ and what is out of scope (deferred cards). Steps that need kanban CLI writes go 
   split the list into "final-checked" and "reviewed only", and say whose eyes saw each item
   (review worker, your own measurement, nobody, as for a no-review helper doc card). Offer the next
   final check, and fix any known 🟡 first so one check covers it. The user must say "최종점검".
+- **"Have we had a final check?"** is a question, not a request to start one. Answer from the board (done cards of the checker: count, last end time, pinned commit), then list the last report's findings as handled / accepted / still open, and the cards created after it as reviewed only.
 - **When the user says "추천대로" to the check's findings:**
+  - **Size each finding over the whole data before writing its card.** The checker reports the instance it tripped on, and a card scoped to that instance leaves its siblings broken for the next check. Run one query for the same condition everywhere: a "no catalogue button" finding on one product family held for every family of two brands, because the files were linked only one level up. For a wrong verdict in a comparison table, group all rows with that verdict by (current, found) pair and list the pairs whose content differs.
+  - Re-check each finding at its source (the page image, the config line, a live query) before it goes into a card, and write what you measured into the card as the expected starting state.
+  - Split by who can run at the same time: screen and data fixes → deploy card, and server or ops work beside it with the paths each card must not touch. A rehearsal of the production setup comes last, with both as parents, so it runs on the final code.
   - Make a fix card for each 🔴, plus one bundle card for the small 🟡s.
   - Fold any 🟡 that touches a component an existing card already edits into that card as a comment. Do not open a second card on the same component.
   - Make every fix card a parent of the deploy/demo card.

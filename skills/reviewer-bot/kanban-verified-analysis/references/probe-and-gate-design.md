@@ -20,6 +20,20 @@ is created.
   aligned reference must reproduce the official value (≤1e-10), else the objective itself is
   the bug.
 
+## Prove each registered mutation actually changes the value before registering it
+- A manipulation check of the form "change constant c to c±1; the comparison must then mismatch" is valid only if the change alters the model's output on at least one input. Before writing it into a prompt or card, run the model with each mutant on a sample (thousands of inputs) and record one input where the output differs and which bit moves. A mutant with zero differing inputs is an equivalent mutant: replace it, do not register it.
+- Why: rounding/shift sites absorb small constant changes. In `(r + c) >> 3`, the low bits of r were the same value for every input, so c = 1..8 gave the same function. The "+7 must mismatch" check could not pass, and a model that matched on 186 boundary comparisons came back "unverified" because of the spec, not the model.
+- When this happens: keep the literal verdict ("unverified, manipulation-check design defect") and report the measured numbers next to it. Say in the reply and in the continuation prompt that the defect is yours. Add a standing rule to the next round: every mutant is registered only after its "value differs on input X" line is written in the answer, before the circuit comparison runs. Post-hoc mutants the agent added are evidence that the checker detects differences, not a substitute for the pre-registered check.
+
+## Price each stage of a staged build against the whole cost it commits to
+- When a card or prompt builds an artifact module by module (forward stage now, its cleanup/teardown later), gate each module's cost on **everything that module forces into the final artifact**: the forward part plus the inverse/cleanup it will need, measured on the module's own round-trip build. Keep a running two-line ledger (forward Δ, cleanup Δ vs the incumbent's same stages) and compare the sum with the global margin (e.g. the cost gap to the best known alternative) after every module.
+- Why: modules gated on forward cost only came back "pass" (forward equal to the incumbent) while their cleanup cost far more, so the build was already over the incumbent and past the whole remaining margin before half the stages existed. The "pass" carried no information about the decision the chain fed.
+- When cleanup is measurement-conditioned, define the metered cost as executed ops per shot (simulator op counts ÷ shots), take the worst of ≥3 seeds, and add a meter check on the unchanged baseline arm (it must reproduce the static count exactly) before any arm is graded.
+
+## Enumerate every combination of sub-criteria in the verdict wording
+- A verdict built from several criteria (value, cleanup, cost, width, controls) must name an outcome for every combination, in a fixed order, e.g. pass > partial (cost within +5%) > functional-pass-cost-fail (continue, add the excess to the ledger) > fail (a functional criterion failed) > unverified (a control or the meter failed), and "overall = worst module". Write the consequence of each band (what happens next) too.
+- Why: a five-criterion verdict without the "everything passed except cost" case came back unnamed; a careful worker correctly refused to name it after seeing the result, which cost a round of wording repair. Fill the gap in the next prompt and say the gap was yours.
+
 ## Make targets reachable under your own safety margin
 - If your adoption margin is stricter than the comparator's (e.g. 1e-7 vs 4e-11 from a hard
   limit), a target of "≤ comparator value" may be unreachable by construction. Measure the
@@ -132,6 +146,16 @@ is created.
 - If the count is 0 or tiny, close the idea without a card, or narrow the card to the region the count points at. Why: two consecutive probe cards each spent a full worker+review cycle to report "0 eligible sites", and a one-minute scan reproduced both verdicts (every neighbour pair had ≥ 7 blockers; the excess sat entirely in conditional fix-ups, which neither rewrite targeted).
 - Put the static count and its script in the card body as the expected reproduction value, so the worker's first step confirms it instead of rediscovering it.
 
+## Reimplementing a public stepwise improvement chain from its write-ups
+- Before writing the target, tabulate each public step's Δ from the public cost manifest (Δcost ÷ cost-per-unit) and mark which steps our base already contains. Set the target on the steps whose descriptions you actually hold. When a later step was built on intermediate steps our base lacks (e.g. it assumes a layout we do not have), set its target below the public Δ and say why in the card.
+- Pre-register the outcome "step not attempted: description missing or too vague to pin the edit" as valid. A worker that skips an under-described step instead of guessing it is following "no reinterpretation", not falling short. Have the card record, for each such step, where a fuller description might exist (another author's reproduction notebook) as follow-up material, without implementing it in the same card. That keeps one variable per card.
+- Build the steps cumulatively, one artifact per step, each with an all-input oracle check and a Δ against the previous step. A sync/preparation step with Δ≈0 must be exempt from the "drop if Δ > −x" rule, because later steps depend on it.
+
+## An automated rewrite search needs a rediscovery control and a new rule family
+- Before proposing "search for improvements ourselves", list the past own-search probes on the same artifact and the rewrite families each covered. Propose a search only over a family that a hand edit has already shown to pay. Repeating a family that closed at Δ=0 buys nothing.
+- Pre-register a positive control: run the search on the pre-edit artifact and require it to rediscover the known hand-found gains (each step's Δ within tolerance). If it misses them, the verdict is "unverified (engine defect)", not "no further gain".
+- State the size honestly before asking for the go: convert one unit of saving to score, and compare the best case with the rank gap the user cares about.
+
 ## Gate a from-scratch redesign on what independent from-scratch attempts achieved
 - Before promising a multi-day "rebuild the structure ourselves" plan, look up public independent attempts at the same component (READMEs, dataset descriptions) and compare their ratio-to-baseline with the lineage you must beat. If they sit far below it (×5–×13 vs ×80), a from-scratch design starts far behind and cannot catch up within the deadline; say so before spending the day.
 - Check where the algorithm-level description of the incumbent lives. If it exists only in source code and the project policy allows reading descriptions only, the model stage cannot be built: stop and ask the user to choose between reading licensed source for understanding (credited, no copying) and closing the path. Do not substitute guesses about the incumbent's algorithm.
@@ -143,6 +167,13 @@ is created.
 - The terminal tool keeps cwd and env across calls. Run project env scripts that rewrite HOME/TMPDIR/thread vars inside a subshell — `( source tools/<env>.sh; <cmd> )` — and use absolute output paths; sourcing them at top level silently redirects every later command's `~` and scratch paths.
 - Write probe and download outputs to the explicit profile scratch path, never to `$TMPDIR`: the terminal tool's `$TMPDIR` can point at the system temp dir rather than the profile scratch, so files land where pruning and cleanup rules do not reach.
 - Use the project's own interpreter/venv for official evaluators (the system python may lack the scorer's compiled deps); a fast exit with an import error is a tooling failure, not a result.
+
+## A solver/search arm needs a power gate before its main budget
+- Before a SAT/search arm gets hours of CPU, gate it on solving a planted instance (known solution, same constraints, same per-instance time limit) inside that limit; if the planted case times out, a later "0 found" carries no information. Why: a cube-split arm spent ~32 CPU-h with 0 SAT while its own planted cubes did not solve in 300 s or 1,800 s.
+- **The same gate applies to a home-built compiler or optimiser used to close a lever.** First run it on a unit where a good result is already known. If its shortfall there exceeds the room being tested on the target, its bad result on the target measures the tool, and the verdict is "unverified", not "closed". Write the calibration limit (shortfall ≤ room) into the card. Also check that the tool builds the structure the spec names, not only a sub-problem of it.
+- When a card may close on "evidence per path" or "time box used up", check both clauses in review. A path whose own feasibility gate passed has no blocking evidence, and "we judged the remaining time would not help" satisfies neither clause.
+- Size an existence-search gate in the unit the public source counted (raw items vs equivalence classes), or state the conversion; otherwise the gate is silently stricter or looser.
+- Fix the planted-control pass criterion in the card body; a worker swapping it after seeing a fail is a pre-registration breach to report, even if the substitute check is sound.
 
 ## Before re-surveying public material, diff instead of re-reading
 - Fan out one subagent per task area, give each the previous summary path and the exact
