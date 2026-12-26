@@ -46,6 +46,9 @@ Tell the user the copies don't follow plugin updates.
 ## Writing a small skill for one bot
 
 Prefer this over sharing a large general skill: a 30k-char body stays in the bot's context all session.
+0. Search the bot's existing skills INCLUDING `references/` in English and Korean (`grep -rliE
+   "external.agent|외부 ?에이전트" profiles/<bot>/skills`). A bot may already keep a detailed procedure as a
+   reference of a larger skill; then link to it or merge instead of writing a second one.
 1. Mine that bot's real work for the class (request count, files produced, its own `정정:` lines) and
    build the rules around the failure that repeats, not around textbook technique.
 2. Draft under 3,000 chars in `~/.hermes/drafts/<name>/SKILL.md`, attach it with `MEDIA:`, and install

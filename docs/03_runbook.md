@@ -102,7 +102,7 @@ DB 복원은 해당 파일을 연 프로세스가 0일 때만 한다(`lsof <파�
 |---|---|---|
 | `crashed` | `boards/<보드>/logs/<태스크>.log` 끝부분, 같은 시각 `gateway.log` | 디스패처가 자동 재시도(`failure_limit: 2`). 같은 태스크 2회 이상이면 원인 기록(`06_이슈.md` #11) |
 | `reclaimed` + `stale_lock` | 이벤트 payload의 `last_heartbeat_at` vs `now` | 긴 작업이 heartbeat 없이 15분을 넘긴 경우. 태스크에 `--max-runtime`을 지정하거나 작업을 쪼갠다 |
-| 같은 block 반복 (`block_loop_detected`) | block 사유 | 승인 요청이면 규칙 위반이다. 결정용 요약으로 바꾸라고 코멘트 |
+| 같은 block 반복 (`block_loop_detected`) | block 사유 | 카드는 triage에 멈춰 있다(자동 분해 꺼짐, D47). 결정을 코멘트로 남기고 `python3 ~/.hermes/scripts/kanban_untriage.py <보드> <카드>`로 되살린다. `unblock`은 거절되고 `specify`는 본문을 다시 쓴다. 승인 요청이면 규칙 위반이니 결정용 요약으로 바꾸라고 코멘트 |
 | 오래된 blocked | `kanban_metrics.py` 열린 태스크 표 | 재개(`unblock`)나 보관(`archive`)은 사용자가 결정 |
 | 알림 경고 `has no parent_chat_id anchor` 반복 | `hermes kanban --board <보드> notify-list` | 끝난 태스크 구독 해제 (R6) |
 

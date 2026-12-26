@@ -17,6 +17,7 @@ These files are protected: every write needs a one-operation human approval, wit
 - Even with route 1, put the exact sentences in a card or spec first and change nothing else. The override covers that edit only; it does not lift the role boundary.
 
 ## Block loop → triage → auto-decomposition
+- Auto-decompose is now off: the card just stops in `triage`. Release it with `python3 ~/.hermes/scripts/kanban_untriage.py <board> <id>` after commenting the decision. The bullets about child cards apply only to earlier splits or if it is turned on again.
 - After about 2 blocks, a card goes to `triage`, and the auto-decomposer can split it into child cards within a minute. A comment saying "don't decompose" posted after the move is too late.
 - Child cards run with fresh context and do not know why the parent blocked. One child completed the protected edit the parent could not, by an unverified path. After any triage move, run `hermes kanban show <id>` and look for a `decomposed {child_ids}` event. Audit each child's output before treating the parent as done.
 - When the parent's blocker is a human gate (approval, credential, decision), resolve the gate with the user right after the **first** block, before the second block triggers triage.
@@ -27,6 +28,6 @@ These files are protected: every write needs a one-operation human approval, wit
 - Gap-filling a protected edit through route 1 after children have run: patch only the missing line, `git diff --stat` must show +1, and commit it separately with the user decision named in the message.
 - A worker that blocked on the approval prompt can leave the hunks it wrote before the prompt applied but uncommitted. Read `git diff <file>` and check each hunk against the spec. Add only the missing sentence, commit the file alone (state the route and the user decision in the message), then unblock and complete the card yourself. Do not let the worker retry, because a retry would rewrite hunks that are already correct.
 - A `scheduled` card cannot be completed; `complete` fails. Use `archive` to close a scheduled card whose work is cancelled. `unblock` would make it claimable, and a worker could start it.
-- A card in `triage` cannot be `unblock`ed or `promote`d; both refuse, because they apply only to blocked, scheduled or todo cards. To keep the remaining work:
-  1. `archive` the triage card. This also stops further decomposition.
+- A card in `triage` cannot be `unblock`ed or `promote`d; both refuse, because they apply only to blocked, scheduled or todo cards. Use `kanban_untriage.py` to continue the same card. When the scope has to change:
+  1. `archive` the triage card.
   2. Create a fresh, narrowed card that states which part is already done in the work tree, and which part is out of scope (for example the protected line).

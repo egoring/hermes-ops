@@ -31,6 +31,7 @@ SKILLS = [
 # 운영 스크립트 스냅샷 (저장소 안 경로, ~/.hermes 기준 원본). 복사할 때 SOUL과 같은 ID 치환을 한다.
 SCRIPTS = [
     ("hermes/kanban_wake.py", "scripts/kanban_wake.py"),        # SCHEDULED_UNTIL 카드 깨우기 (cron, 15분)
+    ("hermes/kanban_untriage.py", "scripts/kanban_untriage.py"),  # triage에 멈춘 카드를 본문 그대로 되살리기 (수동)
     ("hermes/_notify.py", "scripts/_notify.py"),                # kanban_wake 의 Discord 알림 모듈
     ("hermes/skill_recommend.py", "hooks/skill_recommend.py"),  # 스킬 추천 pre_llm_call 훅
     ("hermes/skill_recommend_eval.py", "hooks/skill_recommend_eval.py"),  # 추천 회귀 + 실제 턴 재생 평가
