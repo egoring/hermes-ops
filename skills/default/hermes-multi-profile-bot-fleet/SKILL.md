@@ -257,6 +257,11 @@ the user rejects levers that add forcing machinery as "너무 강제성이 있�
 When the user declines a proposed rule or config change ("굳이 안바꿔도", "그냥 냅두고"), drop it
 without re-arguing; state in one line the manual step it leaves them (e.g. pin cards by hand).
 
+Text the user will paste must be ready to send: look up a real target (screen name, current string in the
+source) and put it in a code block. Placeholders like `○○`/`△△` get pasted literally. Head every
+how-to list with the app it happens in (Paseo / Discord / Hermes 앱 / Ghostty), because the same bot is
+reachable from several, and check a button's location before naming it.
+
 Name surfaces unambiguously: say "Hermes 앱(Hermes.app)" for the desktop chat app, "맥북" for the
 machine, "게이트웨이" for the launchd process — a bare "데스크톱" makes the user ask whether you mean
 the MacBook. When asking the user to quit/restart something, say what keeps running meanwhile.
@@ -278,6 +283,7 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | Gateway migrate/restart, `hermes update`, skills vanished after update/curator, making SOUL/AGENTS edits live, switching a bot's model, "새 모델(5.x) 나왔는데 확인해줘" / moving the whole fleet to a new model generation | `references/gateway-ops.md` → Switching one bot's model / A new model generation |
 | SOUL vs AGENTS.md layering, switching/adding/moving projects, cross-session leakage | `references/projects-and-agents-md.md` |
 | Adding a bot (new profile), resuming an old Discord session, a session failing every request | `references/bot-profiles-and-sessions.md` |
+| Paseo ("에이전트랑 직접 대화하고 diff 보면서 고치기", line comments, phone via Tailscale, page preview), VS Code ACP | `references/bot-profiles-and-sessions.md` → Using the bots from Paseo / VS Code |
 | Installing/sharing skills, writing a small skill for one bot, skill-usage markers and measurement, skill size limit / split, plugin usage | `references/skills-management.md` |
 | Turning plugins on/off (web, app, per session), "공개 플러그인 목록", weekly plugin recommendation | `references/plugins.md` |
 | Proving which rules a bot receives, one-shot behavior tests, approval-gate refusals | `references/verifying-bot-rules.md` |

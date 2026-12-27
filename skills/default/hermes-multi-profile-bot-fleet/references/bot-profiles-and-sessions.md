@@ -75,6 +75,63 @@ hybrid keeps kanban tracking: the coder card runs headless `claude -p` from the 
 live project to pilot on, reuse the hidden-test task set as an A/B (card only vs card + kit);
 build and run details: skill `hidden-test-eval-taskset` → `references/claude-code-headless-arm.md`.
 
+## Using the bots from Paseo (chat + diff + line comments)
+
+Paseo (`brew install --cask paseo`, config `~/.paseo/config.json`) runs a bot as a custom ACP provider:
+`agents.providers.<bot> = {extends: "acp", label, command: ["<hermes binary>", "-p", "<bot>", "acp"],
+paseoTools: {enabled: false}}`, then `paseo reload`. Write the config before the first launch with
+`daemon.listen 127.0.0.1:6767` and `daemon.relay.enabled false`. Set `features.dictation.enabled` and
+`features.voiceMode.enabled` to false, or it downloads ~480 MB of speech models.
+- Profile model, SOUL and skills load. `/review` is not available over ACP: open a second session in the
+  same workspace (`--model anthropic:<opus id>`) and ask for opinions only.
+- Sending a new message while an edit approval is pending counts as a DENIAL of that edit.
+- A new worktree has no git-ignored files (local AGENTS.md, `.env`, venvs). List them in
+  `.worktreeinclude`, or the bot works without the project rules. For a repo without a remote, branch
+  from `refs/heads/main`.
+- Phone access over Tailscale: the user logs in to the Mac app and runs `paseo daemon set-password` first,
+  then `paseo daemon config set daemon.listen "127.0.0.1:6767,<tailscale-ip>:6767"` (live, no restart).
+  Check that the LAN address is closed and that a missing or wrong password is refused. The demo's
+  userspace tailscaled (own socket) is a separate node: never restart it, but its `tailscale nc` proves
+  reachability from another device. `paseo access` in the docs does not exist in 0.22.4.
+- Verify end to end in a scratch repo: `paseo run/wait/permit/logs`, then `git diff` in the worktree.
+- To look at the UI (button positions, menus) while the user is working in Paseo, start a SECOND daemon:
+  own `config.json` in a scratch home (other port, relay/voice off, `features.webUi.enabled true`),
+  `paseo daemon start --home <dir>`, open it in the browser tool, then `paseo daemon stop --home <dir>`
+  and delete the scratch home. Restarting or re-configuring the user's own daemon can cut their session.
+
+Where things are in the desktop UI (Korean labels, 0.22.x):
+
+| Action | Where |
+|---|---|
+| Line comment | 변경 사항 → file → hover the line → green `+` → 댓글 → 피드백 보내기 → pick the conversation |
+| Commit | 커밋 button, top right of the conversation pane; it writes the message itself |
+| Archive | arrow next to that button → last item 워크스페이스 보관 (`⇧⌘⌫`); NOT in the `⋯` menu by the title |
+| Merge | the same button turns into 로컬에서 병합 after a commit; warn the user off it during practice |
+| Review opinion | new tab in the SAME workspace → 새 에이전트 → Opus; not a model switch in the editing conversation, which keeps its history and leaves later edits on Opus |
+
+Archiving removes the worktree folder but keeps its branch and commits. After a practice run, compare the
+branch with main, offer to delete it, and give the commit hash so it can be restored.
+
+First-run walkthrough for the user: table of `순서 | 할 일 | 이렇게 되면 성공`, starting with a
+"summarize AGENTS.md, don't edit" turn (proves the local rules were copied), then one-word text edit →
+approve → line comment → review → commit → archive, without merging. Check each step they report against
+`git diff` / `git log` in the worktree and `paseo ls -a`.
+
+Seeing the page while editing: Paseo has a browser tab with an element picker (요소에 주석 달기) that sends
+the picked element plus a note to the agent. A new worktree has no `node_modules` and no running servers,
+so first check the dev script, the ports in the env file, and which of web/API/DB are actually up. Per
+Paseo's docs, a root `paseo.json` (keep it local via `.git/info/exclude`) holds `worktree.setup`
+(install) and `scripts` with `type: service` for web and API; bind them to `$PASEO_PORT` and point web at
+`$PASEO_SERVICE_API_URL`. Verified on a Next + FastAPI repo: `$PASEO_SERVICE_<NAME>_PORT/_URL` are set
+whichever service starts first, and archiving stops running services. Pitfalls: the API's CORS origin, the web's
+public API origin and the CSP origins must all use the assigned ports, not the env file's fixed ones; reuse the
+source checkout's Python venv but put the worktree's packages first in `PYTHONPATH`, because editable installs
+point at the source checkout. Prove it with a throwaway worktree: data and images load, an edit shows without a
+reload, then archive and delete the branch. UI path: 스크립트 → run each → URL 복사 → 새 브라우저 tab →
+요소에 주석 달기 → 첨부. Tell the user the disk cost per workspace and that a shared dev DB keeps
+anything saved from the page. Agent-driven browser tools are a separate opt-in
+(`daemon.tools.groups.browser`) and also need `paseoTools` enabled for that provider.
+
 ## Keeping sessions small (session hygiene)
 
 Long-lived threads are the fleet's biggest silent cost and an accuracy risk: measured 11-26, three

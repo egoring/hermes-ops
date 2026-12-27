@@ -448,3 +448,69 @@ SOUL을 복사할 때 ID는 `<@USER_ID>`, `<ID>`, `<USER_NAME>`으로 바뀐다.
 특정 프로젝트 전용 스킬과 Hermes 기본·허브 스킬은 넣지 않는다. 진행 중인 프로젝트 사례가 많은 파일은 `WITHHOLD`로 처리해 안내문만 올리고, 프로젝트가 끝나면 해제한다. 원본이 보관(`.archive`)된 스킬은 목록에서 뺀다. 다른 PC로 옮길 때는 각 폴더를 원본 경로에 복사한다.
 
 날짜별 변경 기록(`docs/변경이력.md`)에는 백업 경로가 들어 있어서 로컬에만 둔다.
+
+## R14. Paseo에서 직접 고치기 (D48)
+
+Paseo는 에이전트와 대화하면서 diff를 보는 맥 앱이다. Hermes 봇은 ACP로 붙인다. 12-27에 0.22.4로 확인했다.
+
+### 설정
+
+`brew install --cask paseo`로 설치하고, 처음 실행하기 전에 `~/.paseo/config.json`을 만든다.
+
+```json
+{
+  "$schema": "https://paseo.sh/schemas/paseo.config.v1.json",
+  "version": 1,
+  "daemon": { "listen": "127.0.0.1:6767", "relay": { "enabled": false } },
+  "features": { "dictation": { "enabled": false }, "voiceMode": { "enabled": false } },
+  "agents": {
+    "providers": {
+      "coder-bot": {
+        "extends": "acp",
+        "label": "coder-bot (Hermes)",
+        "command": ["<hermes 실행 파일의 절대 경로>", "-p", "coder-bot", "acp"],
+        "paseoTools": { "enabled": false }
+      }
+    }
+  }
+}
+```
+
+음성 기능을 끄지 않으면 음성 모델을 약 480MB 내려받는다. 설정을 바꾼 뒤에는 `paseo reload`를 실행한다.
+
+### 프로젝트에 두는 파일
+
+새 작업 폴더(worktree)에는 git이 무시하는 파일, 라이브러리, 실행 중인 서버가 없다. 프로젝트 루트에 두 파일을 둔다. 로컬에만 두려면 `.git/info/exclude`에 적는다.
+
+- `.worktreeinclude`: 복사할 로컬 파일 목록이다. `AGENTS.md`를 커밋하지 않는 프로젝트라면 꼭 넣는다. 빠지면 봇이 프로젝트 규칙을 모른 채 일한다.
+- `paseo.json`: 라이브러리 설치(`worktree.setup`)와 화면·API 서버(`scripts`)를 적는다.
+
+```json
+{
+  "worktree": { "setup": "cd apps/web && npm ci" },
+  "scripts": {
+    "api": { "type": "service", "command": "<API 실행 명령> --port $PASEO_PORT" },
+    "web": { "type": "service", "command": "cd apps/web && API_BASE_URL=http://127.0.0.1:$PASEO_SERVICE_API_PORT ./node_modules/.bin/next dev -H 127.0.0.1 -p $PASEO_PORT" }
+  }
+}
+```
+
+포트는 켤 때마다 바뀐다. CORS와 CSP에 넣는 주소도 `$PASEO_SERVICE_<이름>_URL`로 맞춘다. 원본의 Python 가상환경을 같이 쓰면 `PYTHONPATH` 맨 앞에 작업 폴더의 패키지를 둔다. 그러지 않으면 원본 코드가 실행된다.
+
+### 쓰는 순서
+
+1. 새 워크스페이스에서 새 워크트리, `main`, coder-bot을 고른다.
+2. 화면이 필요하면 스크립트 메뉴에서 서버를 켜고 새 브라우저 탭에 주소를 붙여 넣는다.
+3. 고칠 내용을 말하고, 승인 창에서 내용을 본 뒤 허락한다.
+4. 변경 사항에서 줄에 댓글을 달고 피드백을 보낸다. 마음에 들 때까지 3번과 4번을 반복한다.
+5. 의견이 필요하면 같은 워크스페이스에 새 에이전트를 열고 Opus를 고른다. `/review`는 ACP에서 쓸 수 없다.
+6. 커밋하고 워크스페이스를 보관한다. 폴더는 지워지고 브랜치와 커밋은 남는다.
+
+### 주의
+
+- 승인 창이 떠 있을 때 새 메시지를 보내면 그 수정은 거절로 처리된다.
+- 데모나 운영에 올릴 수정은 카드로 맡긴다. Paseo에는 반려와 재작업 절차가 없다.
+- 개발 DB를 함께 쓰면 화면에서 저장한 내용이 실제로 남는다.
+- 다른 기기에서 접속하게 하려면 먼저 `paseo daemon set-password`로 비밀번호를 건다. 접속한 사람은 이 맥에서 명령을 실행할 수 있다. 주소는 `daemon.listen`에 VPN 주소만 더하고 공유기 쪽 주소는 열지 않는다.
+
+되돌리려면 `brew uninstall --cask paseo`를 실행하고 `~/.paseo`를 지운다. 남은 작업 폴더가 있는지 `git worktree list`로 먼저 확인한다.

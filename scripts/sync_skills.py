@@ -79,6 +79,8 @@ def _redact(text: str) -> str:
 WITHHOLD = {
     "reviewer-bot/kanban-verified-analysis/references/external-agent-prompts.md":
         "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
+    "reviewer-bot/kanban-verified-analysis/references/probe-and-gate-design.md":
+        "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
     "reviewer-bot/kanban-work-delegation/references/measuring-what-matters.md":
         "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
 }

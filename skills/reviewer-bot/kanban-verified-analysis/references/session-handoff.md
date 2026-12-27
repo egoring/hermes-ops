@@ -28,6 +28,10 @@ Read when the user closes a thread and asks for a handoff document ("인계 문�
 - Kanban notifications stay subscribed to the old thread. Subscribe this thread (`notify-subscribe … --delivery-mode wake`) to the running cards you are asked to review.
 - When a card you must review already has a review worker, read its verdict and compare it with your own check. Only comment.
 
+## Plain-language progress summaries
+- When the user asks for an easy, "high-school level" recap of the work so far, also save it as `docs/<쉬운_정리>_<MMDD>.md` in the project, commit only that file, and attach it (`MEDIA:`). A chat-only recap gets asked for later as "where is that document?".
+- When you save the recap, fold in every correction made since it was first sent, so the file never repeats a claim you already retracted.
+
 ## Next-session prompt
 - Order: who you are → files to read first, in order, with "do not start before reading" → 4–6 line state summary pointing at the handoff doc as the source of truth → numbered first actions (urgent preservation first, then unreported results, then items waiting on the user) → standing rules (role split, submit/push/GPU/delete only on explicit word, report format, verify-before-write).
 - Deliver it in a code block in chat; do not write it to a file unless asked.
