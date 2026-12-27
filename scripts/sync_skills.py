@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""운영용 자작 스킬과 봇 SOUL.md를 ~/.hermes 에서 복사하고, 저장소 전체를 개인정보 검사한다.
+"""봇 SOUL.md와 운영 스크립트를 ~/.hermes 에서 복사하고, 저장소 전체를 개인정보 검사한다.
 
-원본은 항상 ~/.hermes 쪽이다 (Hermes가 스킬을 계속 고치므로). 저장소 쪽은 스냅샷.
+원본은 항상 ~/.hermes 쪽이고 저장소 쪽은 스냅샷이다.
+스킬 원문은 2026-12-27부터 올리지 않는다 (docs/14_스킬.md, D49). 파일 이름은 기존 절차가 부르고 있어 그대로 둔다.
 사용:
   python3 scripts/sync_skills.py          # 복사 + 검사
   python3 scripts/sync_skills.py --check  # 검사만 (복사 안 함)
@@ -9,24 +10,11 @@
 검사에 걸리면 exit 1 → 커밋/푸시하지 말고 원본을 고치거나 PII_ALLOW에 사유와 함께 추가.
 """
 import re
-import shutil
 import sys
 from pathlib import Path
 
 HERMES = Path.home() / ".hermes"
 REPO = Path(__file__).resolve().parent.parent
-DEST = REPO / "skills"
-
-# (저장소 안 경로, 원본 경로). 특정 프로젝트 전용 스킬은 넣지 않는다.
-SKILLS = [
-    ("default/hermes-multi-profile-bot-fleet", "skills/devops/hermes-multi-profile-bot-fleet"),
-    ("reviewer-bot/kanban-verified-analysis", "profiles/reviewer-bot/skills/software-development/kanban-verified-analysis"),
-    ("reviewer-bot/kanban-orchestration", "profiles/reviewer-bot/skills/software-development/kanban-orchestration"),
-    ("reviewer-bot/kanban-work-delegation", "profiles/reviewer-bot/skills/software-development/kanban-work-delegation"),
-    ("reviewer-bot/external-agent-prompt", "profiles/reviewer-bot/skills/autonomous-ai-agents/external-agent-prompt"),
-    # reviewer-bot/kanban-task-orchestration: 12월 초 curator가 .archive 로 보관해 목록에서 뺐다 (스냅샷도 제거)
-    # coder-bot/shared-thread-scope-discipline: 11-04 원본이 .archive 로 보관돼 목록에서 뺐다 (스냅샷도 제거)
-]
 
 # 운영 스크립트 스냅샷 (저장소 안 경로, ~/.hermes 기준 원본). 복사할 때 SOUL과 같은 ID 치환을 한다.
 SCRIPTS = [
@@ -74,52 +62,18 @@ def _redact(text: str) -> str:
     return text
 
 
-# 공개 저장소용: 진행 중인 프로젝트 내용이 드러나는 파일은 안내문으로 대체하고, 특정 문구는 일반화한다.
-# 원본(~/.hermes)은 그대로 둔다. 프로젝트 종료 후 WITHHOLD에서 빼면 원문이 올라간다.
-WITHHOLD = {
-    "reviewer-bot/kanban-verified-analysis/references/external-agent-prompts.md":
-        "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
-    "reviewer-bot/kanban-verified-analysis/references/probe-and-gate-design.md":
-        "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
-    "reviewer-bot/kanban-work-delegation/references/measuring-what-matters.md":
-        "진행 중인 프로젝트의 분석 사례가 많이 들어 있어 프로젝트 종료 후 공개한다.",
-}
-# 공개용 문구 치환 목록은 scripts/public_subs_local.txt (git 제외)에 둔다 — 원문을 저장소에 적지 않기 위해.
-# 형식: 한 줄에 "원문<TAB>치환", 줄바꿈은 \n 으로 적는다.
-_SUBS_LOCAL = Path(__file__).with_name("public_subs_local.txt")
-PUBLIC_SUBS = [
-    tuple(part.replace("\\n", "\n") for part in line.split("\t", 1))
-    for line in (_SUBS_LOCAL.read_text().splitlines() if _SUBS_LOCAL.exists() else [])
-    if "\t" in line
-]
-_STUB = "# (비공개 보류)\n\n{reason}\n원본: `~/.hermes/profiles/…/{rel}`\n"
-
-IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "*.bak*", ".*")
+_SUBS_LOCAL = Path(__file__).with_name("public_subs_local.txt")  # leak_scan.sh 가 금지어로 쓴다, git 제외
 
 
 def copy() -> None:
-    # 원본을 먼저 전부 확인한다 — 지우고 나서 멈추면 스냅샷이 반쯤 사라진 채로 남는다
-    missing = [HERMES / src for _, src in SKILLS if not (HERMES / src / "SKILL.md").exists()]
+    # 원본을 먼저 전부 확인한다 — 중간에 멈추면 스냅샷이 반쯤 바뀐 채로 남는다
+    missing = [HERMES / "profiles" / b / "SOUL.md" for b in SOULS if not (HERMES / "profiles" / b / "SOUL.md").is_file()]
     missing += [HERMES / src for _, src in SCRIPTS if not (HERMES / src).is_file()]
     if missing:
         for m in missing:
             print(f"!! 원본 없음: {m}")
-        print("아무것도 바꾸지 않았다. SKILLS/SCRIPTS 목록을 고친 뒤 다시 실행.")
+        print("아무것도 바꾸지 않았다. SOULS/SCRIPTS 목록을 고친 뒤 다시 실행.")
         sys.exit(1)
-    if DEST.exists():
-        shutil.rmtree(DEST)  # 원본에서 지운 파일이 남지 않게 매번 새로 만든다
-    for rel, src in SKILLS:
-        shutil.copytree(HERMES / src, DEST / rel, ignore=IGNORE)
-    for rel, reason in WITHHOLD.items():
-        f = DEST / rel
-        if f.exists():
-            f.write_text(_STUB.format(reason=reason, rel=rel.split("/", 1)[1]))
-    for f in [*DEST.rglob("*.md"), *DEST.rglob("*.py")]:  # 스킬 안 스크립트 예시 경로도 치환
-        t = f.read_text()
-        for a, b in PUBLIC_SUBS:
-            t = t.replace(a, b)
-        f.write_text(_redact(t))  # SOUL·스크립트와 같은 일반화 규칙을 스킬에도 적용
-    print(f"복사: {len(SKILLS)}개 스킬 → {DEST.relative_to(REPO)}/ (보류 {len(WITHHOLD)}개)")
     SOUL_DEST.mkdir(exist_ok=True)
     for bot in SOULS:
         src = HERMES / "profiles" / bot / "SOUL.md"

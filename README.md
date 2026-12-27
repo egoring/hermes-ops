@@ -119,6 +119,7 @@ flowchart TB
 | [`docs/03_runbook.md`](docs/03_runbook.md) | 점검과 장애 대응 |
 | [`docs/05_결정기록.md`](docs/05_결정기록.md) | 결정과 근거 |
 | [`docs/07_최종점검.md`](docs/07_최종점검.md) | auditor 최종점검 |
+| [`docs/14_스킬.md`](docs/14_스킬.md) | 스킬 목록, 고르는 방식, 관리 규칙 |
 
 ## License
 

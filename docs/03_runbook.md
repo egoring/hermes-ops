@@ -185,7 +185,7 @@ EOF
 
 봇 `.env`의 `DISCORD_BOT_TOKEN`은 **한 줄만** 둔다. 여러 줄이면 마지막 줄이 쓰이고, 앞줄에 다른 봇 토큰이 섞여 있으면 스크립트가 엉뚱한 봇으로 보낼 수 있다(10-01 정리).
 
-## R10. 스킬 공유·추천 점검 (`01_운영구조.md` §3.1)
+## R10. 스킬 공유·추천 점검 (`14_스킬.md`)
 
 ```bash
 # 1) 봇이 공유 스킬을 읽는지 (external 줄 수, kanban 전용 2개는 평소 빠질 수 있음)
@@ -428,28 +428,25 @@ warn 판정·주간 집계는 두 곳을 합쳐 센다. 같은 이유로 `<HERME
 | `changes.yaml`, `evals.yaml`, `prices.yaml` | 변경 기록부, 평가 설정(상한·모델), 단가표 | 사람이 고친다 |
 
 
-## R13. 스킬·SOUL 스냅샷 동기화 (공개 저장소)
+## R13. SOUL과 운영 스크립트 스냅샷 동기화 (공개 저장소)
 
-원본은 항상 `~/.hermes` 쪽이다. Hermes가 스킬을 계속 고치기 때문이다. 저장소에 있는 건 스냅샷이다.
+원본은 항상 `~/.hermes` 쪽이다. 저장소에 있는 건 스냅샷이다. 스킬 원문은 12-27부터 올리지 않고 `14_스킬.md`에 구성만 정리한다(D49).
 
 ```bash
 python3 scripts/sync_skills.py   # 복사 + 검사. exit 1이면 커밋하지 않는다
-git add -A && git commit -m "skills sync" && git push
+git diff                         # 바뀐 줄을 직접 읽고 커밋한다
 ```
 
 `--check`만 붙이면 복사 없이 검사만 한다. 그 밖의 인자는 무시하고 복사를 실행하니 `--help`로 확인하지 않는다. 커밋할 때는 pre-commit 훅(`scripts/leak_scan.sh`)이 한 번 더 검사한다.
 
 | 저장소 경로 | 원본 | 용도 |
 |---|---|---|
-| `skills/default/hermes-multi-profile-bot-fleet` | `~/.hermes/skills/devops/…` | 봇 fleet 운영 전반 (게이트웨이, 리뷰 루프, 알림) |
-| `skills/reviewer-bot/kanban-*` (3개) | `profiles/reviewer-bot/skills/…` | 태스크 위임, 검증 분석, 오케스트레이션 |
-| `skills/reviewer-bot/external-agent-prompt` | `profiles/reviewer-bot/skills/…` | 외부 에이전트용 프롬프트 작성과 관리 (D45) |
 | `souls/` | 각 프로필의 `SOUL.md` | 봇 역할 규칙 |
-| `scripts/hermes/` | `~/.hermes/scripts/`, `~/.hermes/hooks/`의 운영 스크립트 | 대기 카드 깨우기, 알림, 스킬 추천 훅 등 (ID 치환) |
+| `scripts/hermes/` | `~/.hermes/scripts/`, `~/.hermes/hooks/`, `~/.hermes/plugins-src/`의 운영 스크립트 | 대기 카드 깨우기, 알림, 스킬 추천 훅 등 (ID 치환) |
 
-SOUL을 복사할 때 ID는 `<@USER_ID>`, `<ID>`, `<USER_NAME>`으로 바뀐다. 원본은 바뀌지 않는다. 추가 치환어, 금지어, 공개용 문구 치환은 git에서 제외한 `scripts/redact_local.txt`, `scripts/pii_local.txt`, `scripts/public_subs_local.txt`에 둔다. **저장소의 SOUL을 원본에 다시 복사하면 안 된다.** 알림이 깨진다.
+SOUL을 복사할 때 ID는 `<@USER_ID>`, `<ID>`, `<USER_NAME>`으로 바뀐다. 원본은 바뀌지 않는다. 치환어와 금지어는 git에서 제외한 `scripts/redact_local.txt`, `scripts/pii_local.txt`, `scripts/public_subs_local.txt`에 둔다. **저장소의 SOUL을 원본에 다시 복사하면 안 된다.** 알림이 깨진다.
 
-특정 프로젝트 전용 스킬과 Hermes 기본·허브 스킬은 넣지 않는다. 진행 중인 프로젝트 사례가 많은 파일은 `WITHHOLD`로 처리해 안내문만 올리고, 프로젝트가 끝나면 해제한다. 원본이 보관(`.archive`)된 스킬은 목록에서 뺀다. 다른 PC로 옮길 때는 각 폴더를 원본 경로에 복사한다.
+스킬을 추가하거나 빼면 `14_스킬.md`의 목록과 개수를 고친다. 다른 PC로 옮길 때는 저장소가 아니라 `~/.hermes` 백업에서 복원한다.
 
 날짜별 변경 기록(`docs/변경이력.md`)에는 백업 경로가 들어 있어서 로컬에만 둔다.
 
