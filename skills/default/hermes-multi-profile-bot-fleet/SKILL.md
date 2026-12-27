@@ -305,7 +305,9 @@ argparse ignores `--help` and performs its full action (copy, delete, push prep)
 | "또 다른 이상 있는지 전체 점검", "쓸데없는 크론 삭제" | `references/operator-workflow.md` → Full health check / Cron cleanup |
 | "전체적으로 로그 점검" | `references/operator-workflow.md` → Log audit; run `scripts/log_audit.py <YYYY-MM-DD>` first |
 | "디스크 정리할만한거 있나", "docker model 안 쓰는거 지우자" | `disk-pressure-log-compression` skill → Phase 0 triage + Model Runner removal; Docker groups and sha-tagged image pruning in `references/gateway-resource-usage.md` |
-| "깃허브 메인에 핵심 위주로 정리" (README rewrite) | `references/ops-repo-publishing.md` → README around the core |
+| "이력도 확인해줘", did a public version leak project content, "전부 정리해줘" (approved history rewrite) | `references/ops-repo-publishing.md` → Checking published history / Rewriting it after approval |
+| "개발이랑 일반 나뉘어져있는지" (channel split check) | `references/discord-bot-plumbing.md` → Domain channels |
+| "깃허브 메인에 핵심 위주로 정리", "메인은 수정할 필요 없나" (메인 = README front page) | `references/ops-repo-publishing.md` → README around the core |
 | "API 크레딧 활용할 방법", new/rotated eval key, eval cron spends $0 | `references/model-routing-and-effort.md` → Spending spare API credits (live key check, look for `D<n>-결과` before re-running, calibration gate) |
 | J1/J2 judge calibration, enabling weekly `eval-judge-submit` | `eval-calib-run` skill (blind pre-labels → batch → truncation check → adjudication → status files → cron) |
 | A no-agent cron script fails with `ImportError` from a compiled package | `references/model-routing-and-effort.md` → cron paragraph (`unset PYTHONPATH`) |

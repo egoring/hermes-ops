@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # evidence-gate warn 판정 보조 (11-28): would_block 마다 "없다"고 한 명령이 세션에 실제로 있었는지, E3 는 마지막 코드 쓰기 뒤 재실행이 있었는지 본다. 읽기 전용·LLM 0. 휴리스틱(스크립트 이름·핵심 토큰 일치)이라 리뷰어 판정을 대신하지 않는다.
 # evidence-gate would_block 17건 전수 점검: '없다'고 한 명령이 실제 세션에 있었는지 (읽기 전용)
-import json, re, sqlite3, os
+# 상세 보기: 카드 id를 인자로 준다. `<카드>`는 마지막 쓰기 뒤 실행, `<카드>:<단어>`는 그 단어가 든 실행을 보여 준다.
+import json, re, sqlite3, os, sys
 from datetime import datetime
 H=os.path.expanduser('~/.hermes/profiles/coder-bot')
 rows=[json.loads(l) for l in open(H+'/logs/evidence_gate.jsonl') if l.strip()]
@@ -76,16 +77,19 @@ for r in rows:
             print(f"{r['task']} E2exit {kk:28s} 실제 exit들 {ex} | {m[m.find('적은'):][:30]}")
 
 print("\n=== 정탐 후보 상세 ===")
-for task in ('t_d166296b','t_3ade79a2'):
-    r=[x for x in rows if x['task']==task and x['verdict']=='would_block'][0]
+for task in [a for a in sys.argv[1:] if ':' not in a]:
+    r=next((x for x in rows if x['task']==task and x['verdict']=='would_block'),None)
+    if not r: print(task,'would_block 기록 없음'); continue
     od=runs_with_exit(r['session'])
     ws=[o for o in od if o[1] in ('write_file','patch') and CODE.search(o[2] or '')]
+    if not ws: print(task,'코드 쓰기 없음'); continue
     lw=ws[-1]
     print(task, "마지막 코드 쓰기:", lw[1], lw[2].replace(os.path.expanduser('~'),'~')[-70:])
     later=[o for o in od if o[3]>lw[3] and o[1]=='terminal']
     print("   그 뒤 terminal", len(later), "회:", [ (o[2] or '')[:60].replace('\n',' ') for o in later][:4])
-for task,key in (('t_bbe1422b','code_cell_mismatch_vs_V6'),('t_f187b58c','secs')):
-    r=[x for x in rows if x['task']==task and x['verdict']=='would_block'][0]
+for task,key in [a.split(':',1) for a in sys.argv[1:] if ':' in a]:
+    r=next((x for x in rows if x['task']==task and x['verdict']=='would_block'),None)
+    if not r: print(task,'would_block 기록 없음'); continue
     od=runs_with_exit(r['session'])
     hits=[o for o in od if o[1]=='terminal' and key in (o[2] or '')]
     print(task, key, "포함 실행", len(hits), [ (o[2] or '')[:90].replace('\n',' ') for o in hits][:2])

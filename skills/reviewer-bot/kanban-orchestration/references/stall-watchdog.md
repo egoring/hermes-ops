@@ -28,7 +28,7 @@ Completion notices (kanban done, background process exit, kernel COMPLETE) arriv
 - Only user-approved actions go into markers. Judgment (what to try next, whether to adopt) stays with the reviewer; the watchdog only alerts.
 - Bot-posted alerts may not wake the agent session. The user sees them and can ping.
 
-Reference implementation: `~/.hermes/profiles/reviewer-bot/scripts/ntl_stall_watch.py`.
+Reference implementation: `~/.hermes/profiles/reviewer-bot/scripts/stall_watch.py`.
 
 ## In-session card watcher (a chain you are actively driving)
 When the Discord session itself drives a serial chain, a tracked background watcher whose exit notifies the session works better than a cron. Write it in Python, not bash:

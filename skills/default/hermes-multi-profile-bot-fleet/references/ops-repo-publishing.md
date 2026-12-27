@@ -12,6 +12,7 @@
 - README around the core ("핵심 위주로 메인에 정리")
 - Filing upstream bug reports from ops findings
 - Including skills and SOUL.md
+- Checking published history ("이력도 확인해줘")
 - Updating the docs after an ops change
 
 ## Keep fleet docs out of any project
@@ -265,14 +266,18 @@ a 111-line version with seven subsections was sent back as "좀 깔끔하게만"
    reviewer 리뷰 with a back edge "반려 최대 2회" → **auditor 최종점검 outside the box** → 사용자 결정,
    plus a dotted "점검 생략" edge), then ONE 5-row table 단계 | 담당 | 하는 일 | 규칙 (설계, 구현,
    리뷰, 최종점검, 결정), then one short paragraph for the 🔴/🟡/🟢 grades and which small requests
-   skip cards.
+   skip cards. Follow it with `## 개발과 일반`: one sentence (bot roles and card flow are the same), then a
+   3-column table 구분 | 개발 | 일반 with rows 맡기는 일, 시키는 곳, 작은 수정, 자동으로 붙는 스킬, 반려 상한,
+   실험 기록, 사용자가 정하는 것. Take the values from the channel config, the shared competition AGENTS.md
+   and the dev project's AGENTS.md. A single generic flow hides differences the user cares about.
 4. `## 알림`: 2-row table (card results → the Discord thread that ordered the card; cron watch and
    cost reports → #알림, token-free).
 5. `## 운영 원칙`: 3 one-line bullets (check code over rule prose, warn-then-enforce, short skill bodies).
 6. `## 문서`: 4–5 linked rows (`[`docs/00_…`](docs/00_…)`), incl. `07_최종점검`. Then License.
-- Reject cap is **2 rounds** (reviewer/coder SOUL `max 2 rounds`, `[round N/2]`). A project
-  AGENTS.md may override it (the the remote platform common AGENTS.md says 3). Read the live SOUL before writing
-  the cap — `docs/` and earlier READMEs drifted, and "fixing" from a stale doc published a wrong value.
+- Reject cap is **2 rounds** by default (reviewer/coder SOUL `max 2 rounds`, `[round N/2]`), and a project
+  AGENTS.md overrides it (the competition-common AGENTS.md says 3), so publish both: 개발 2회, 대회 3회. Read the
+  live SOUL AND the project AGENTS.md files before writing or confirming the cap — `docs/` and earlier
+  READMEs drifted, and a check against SOUL alone passes a page that is wrong for competitions.
 
 Rules:
 - **Never draw fable as a peer inside the loop or the gateway box.** Operationally it is an
@@ -300,10 +305,16 @@ shape that reads well: `flowchart TB` outer, `subgraph LOOP["📋 kanban 왕복"
 (`U --> LOOP`, `LOOP -->|승인| F`, `LOOP -.->|점검 생략| D`) — that keeps the loop as one row
 and the check/decision below it (~640×530 px). Break two-word labels with `<br/>`
 (`"🔎 auditor<br/>최종점검"`), or GitHub wraps mid-word ("최종점/검"). Check the pushed page
-itself: open the repo in `browser_exec`, scroll to the heading, screenshot, and read the iframe
+itself: open the repo in `browser_exec`, scroll to the heading (`scrollIntoView({block:'start',
+behavior:'instant'})`, repeated after a short wait because late-loading content resets the position),
+screenshot, confirm the target section is in the picture, and read the iframe
 size via `document.querySelector('article.markdown-body iframe').offsetWidth/offsetHeight`. The
 repo page can serve the previous render for a few seconds after push; reload the
 `/blob/main/README.md` view if the old diagram shows.
+
+"메인은 수정할 필요 없나?" asks two things: are the values right, and does the page still show what the
+latest work or question was about. Check both before answering "없다". Matching models, links and caps
+says nothing about a missing distinction, and the user then has to point it out.
 
 "최종점검해줘" on the README/docs = a read-only check you do yourself (fable-bot is for
 submit/deploy decisions), reported as 항목 | 결과 | 근거 plus a short 고칠 것 list (ask before fixing):
@@ -384,10 +395,20 @@ copy the repo's SOUL back into a profile (placeholders break the mention). Test 
 dropping a file with a known deny-word and confirming exit 1.
 
 Sync-script rules:
-- Read every newly ADDED snapshot file in full (`git diff --cached --diff-filter=A --name-only`) before
-  committing. Bots write new references from live project work, and the gate only knows listed words, so
-  tool names, file extensions and strategy pass with 0 hits. Dense file: add it to `WITHHOLD`. A few
-  phrases: add substitutions to `public_subs_local.txt`, re-sync, then grep the staged diff for the terms.
+- Read every ADDED snapshot file in full AND every changed line of MODIFIED ones (`git diff -U0 -- skills
+  souls scripts/hermes`) before committing. Bots append live project work to existing references too, and
+  the gate only knows listed words, so strategy, measured results and closed approaches pass with 0 hits.
+  Dense file: add it to `WITHHOLD`. A few phrases: add substitutions to `public_subs_local.txt`, re-sync,
+  then grep the staged diff for the terms.
+- Bots keep editing live skills while you work, so each re-sync can pull in text you have not read. After
+  the last sync, compare it with the version you read (stage the read version, then `git diff -U0`) and
+  commit only when the delta is exactly your own substitutions.
+- `WITHHOLD` hides only the current tree. Older published versions stay in history, and the pointer line
+  in that skill's SKILL.md still describes the content. Say so in the same report and offer the history
+  check below.
+- A combined shell command that names `leak_scan.sh` can be refused by the in-gateway restart guard. Run
+  the other checks separately and let the pre-commit hook run the leak scan; read its pass line in the
+  commit output.
 - Validate every source path BEFORE deleting the snapshot dir. A script that `rmtree`s first and
   exits on the first missing source leaves the snapshot half-deleted and never reaches the PII
   check. A source that vanished is usually a skill the curator moved to `.archive/` — drop it
@@ -412,6 +433,54 @@ Sync-script rules:
 - When the gate flags a fake example ID or a deny-listed project word inside a live skill or a
   new doc line, reword the source (e.g. "19 repeated `1` digits", a generic noun) instead of
   allow-listing it.
+
+## Checking published history ("이력도 확인해줘")
+
+Read-only audit first; rewriting history is a separate approval.
+1. List the file's published versions (`git log --format='%h %ad %s' --date=short -- <file>`, size per
+   version) and read the last public version in full. Do not describe its risk from the first screen: the
+   specific parts sit in later sections, and an early "only a few examples" then has to be corrected.
+2. Scan every blob of every commit (`git rev-list --all` → `git ls-tree -r` → `git cat-file -p`, cached by
+   blob) with three pattern groups: project names, domain vocabulary, results/technique words. Record the
+   first and last commit per path and whether the hit is still public now.
+3. Build the name list from live state: every board slug, project folder and project-specific skill name,
+   including finished ones. A hand-typed list misses names, and "0건" is then false. Report which names
+   the scan covered.
+4. Print the context of each hit before counting it. Short words match inside ordinary text (`one-shot`,
+   a Korean number + particle), so rerun with stricter patterns.
+5. Measure what a rewrite touches: commits from the first bad version to HEAD, branches, tags, PRs, forks,
+   old hashes cited in docs, and `gh api repos/<o>/<r>/traffic/clones` (your own verification clones are
+   in that count). Read the project's deadline from its AGENTS.md to judge whether the leak still matters.
+6. Report: which file and versions, what a knowledgeable reader could infer, one recommendation, what
+   changes, and the limits (existing clones cannot be recalled; old commits stay reachable by hash until
+   GitHub support purges them). Then ask for the force push explicitly.
+
+### Rewriting it after approval (few files, history kept)
+
+Prefer this over a squash when only some files leak: commit count, authors, dates and messages survive.
+1. `git bundle create <backup>/before.bundle --all`, check `git bundle verify`'s exit code, `chmod 600`. The
+   bundle holds the removed text, so tell the user never to publish it.
+2. Work in a separate clone (`git clone --no-hardlinks`), never in `~/hermes-ops`: its git-ignored local docs
+   and lists must not be touched. Use `-c core.quotepath=off`, or Korean paths come back escaped and never match.
+3. Before writing the substitutions, search all history for every board/project name (step 3 above). A name
+   found later sits in older commits and enlarges the rewrite the user approved; report the real count.
+4. Script it with plumbing, oldest commit first (`rev-list --reverse --topo-order`): `read-tree` into a private
+   `GIT_INDEX_FILE`, swap the withheld path's blob for the current stub, apply exact-phrase replacements to the
+   other listed paths, `write-tree`, then rebuild the raw commit object changing only its `tree` and `parent`
+   lines. Save the old→new hash map next to the backup, because local memos cite old hashes.
+5. Delete the previous clone before a re-run and check the script's exit code before reading any result: a
+   failed run leaves the old clone in place, and the checks then describe unmodified history.
+6. Verify in the clone: paths that differ across all old→new pairs = the planned files only;
+   `git log --format='%an|%ae|%aI|%cI|%B'` identical; names and domain words 0 in every commit; `git fsck` clean.
+7. Push with `--force-with-lease=main:<old full sha>`. In `~/hermes-ops`, confirm a clean tree, then
+   `git fetch && git reset --hard origin/main`.
+8. Put the same phrases in `public_subs_local.txt` and all project names in `pii_local.txt`, or the next sync
+   brings them back (live skills are unchanged). Prove the gate: a temporary file with one name must exit 1.
+   Use full names, not short stems that match ordinary English words.
+9. Re-scan an anonymous clone, then request an old commit URL. While it still returns 200, say so and give a
+   paste-ready GitHub support request, marked optional (support may decline data that is not a credential).
+10. In the report, say that only this repo changed and that other project names were text inside it. A bare list
+    of names reads as if those projects were edited too.
 
 ## Updating the docs after an ops change
 

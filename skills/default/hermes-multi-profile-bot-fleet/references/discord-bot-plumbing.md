@@ -164,6 +164,15 @@ Setup for a new domain channel:
    an extra unbound skill (auto-load must not block other loads), and the same question in the old
    channel (no auto-load there).
 
+Checking that channels are still separated ("개발이랑 일반 나뉘어져있는지"): config alone is half the answer.
+1. Per bot, print `allowed_channels` and `channel_skill_bindings` from `config.yaml`.
+2. From each `profiles/<bot>/state.db` (read-only), take `source='discord'` sessions, map each to its
+   channel by matching the channel id against `chat_id` and the ids in `origin_json` (`parent_chat_id` for
+   threads), and test whether the FIRST user message contains the bound skill names (auto-load prepends
+   the bodies there).
+3. Report loaded/total per channel. Expected: all in the bound channel, none elsewhere. Say what is NOT
+   split: bot roles and models are the same in every channel.
+
 ## "The bot isn't answering" — triage order
 
 Work from the gateway outward. Each step rules a layer in or out:
